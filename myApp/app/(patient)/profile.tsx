@@ -10,6 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '@/context/AuthContext';
 import { useProfileData } from '@/hooks/useProfileData';
 import { ProfileHeader } from './profile/components/ProfileHeader';
@@ -33,9 +35,12 @@ export default function ProfileScreen() {
   // Prevent rendering until auth check is complete
   if (state.isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#3B82F6" />
-      </View>
+      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+        <StatusBar style="dark" />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#3B82F6" />
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -77,13 +82,16 @@ export default function ProfileScreen() {
 
   if (error && !profile) {
     return (
-      <View style={styles.errorContainer}>
-        <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={refetch}>
-          <Text style={styles.retryButtonText}>Retry</Text>
-        </TouchableOpacity>
-      </View>
+      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+        <StatusBar style="dark" />
+        <View style={styles.errorContainer}>
+          <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={refetch}>
+            <Text style={styles.retryButtonText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -91,7 +99,8 @@ export default function ProfileScreen() {
   const bmiInfo = profile ? calculateBMI(profile.weight, profile.height) : null;
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+      <StatusBar style="dark" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -179,8 +188,24 @@ export default function ProfileScreen() {
                 <View style={styles.bmiRow}>
                   <Text style={styles.bmiLabel}>BMI: </Text>
                   <Text style={styles.bmiValue}>{bmiInfo.value}</Text>
-                  <View style={[styles.bmiBadge, { backgroundColor: `${bmiInfo.color}15` }]}>
-                    <Text style={[styles.bmiCategory, { color: bmiInfo.color }]}>
+                  <View
+                    style={[
+                      styles.bmiBadge,
+                      bmiInfo.category === 'Normal' && styles.bmiBadgeNormal,
+                      bmiInfo.category === 'Underweight' && styles.bmiBadgeUnderweight,
+                      bmiInfo.category === 'Overweight' && styles.bmiBadgeOverweight,
+                      bmiInfo.category === 'Obese' && styles.bmiBadgeObese,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.bmiCategory,
+                        bmiInfo.category === 'Normal' && styles.bmiCategoryNormal,
+                        bmiInfo.category === 'Underweight' && styles.bmiCategoryUnderweight,
+                        bmiInfo.category === 'Overweight' && styles.bmiCategoryOverweight,
+                        bmiInfo.category === 'Obese' && styles.bmiCategoryObese,
+                      ]}
+                    >
                       {bmiInfo.category}
                     </Text>
                   </View>
@@ -239,7 +264,7 @@ export default function ProfileScreen() {
           onSubmit={updateProfile}
         />
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -248,18 +273,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 100,
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
   },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 32,
-    backgroundColor: '#F8FAFC',
   },
   errorText: {
     fontSize: 16,
@@ -278,12 +307,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 100,
   },
   infoRow: {
     flexDirection: 'row',
@@ -333,9 +356,33 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 12,
   },
+  bmiBadgeNormal: {
+    backgroundColor: '#D1FAE5',
+  },
+  bmiBadgeUnderweight: {
+    backgroundColor: '#FEF3C7',
+  },
+  bmiBadgeOverweight: {
+    backgroundColor: '#FFEDD5',
+  },
+  bmiBadgeObese: {
+    backgroundColor: '#FEE2E2',
+  },
   bmiCategory: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  bmiCategoryNormal: {
+    color: '#065F46',
+  },
+  bmiCategoryUnderweight: {
+    color: '#92400E',
+  },
+  bmiCategoryOverweight: {
+    color: '#9A3412',
+  },
+  bmiCategoryObese: {
+    color: '#991B1B',
   },
   allergenLabel: {
     fontSize: 14,

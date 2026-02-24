@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '@/context/AuthContext';
 import { useSessionData } from '@/hooks/useSessionData';
 import { RxTab } from './components/RxTab';
@@ -53,9 +55,12 @@ export default function SessionDetailScreen() {
   // Prevent rendering until auth check is complete
   if (state.isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#3B82F6" />
-      </View>
+      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
+        <StatusBar style="light" />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#3B82F6" />
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -66,9 +71,12 @@ export default function SessionDetailScreen() {
 
   if (!id) {
     return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>Invalid session ID</Text>
-      </View>
+      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
+        <StatusBar style="light" />
+        <View style={styles.errorContainer}>
+          <Text style={styles.errorText}>Invalid session ID</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -96,11 +104,17 @@ export default function SessionDetailScreen() {
 
   if (error && !sessionDetail) {
     return (
-      <View style={styles.container}>
+      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
+        <StatusBar style="light" />
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color="#1E293B" />
-          </TouchableOpacity>
+          <View style={styles.headerTop}>
+            <TouchableOpacity 
+              onPress={() => router.push('/(patient)/sessions' as any)} 
+              style={styles.backButton}
+            >
+              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
         </View>
         <View style={styles.errorContainer}>
           <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
@@ -109,22 +123,28 @@ export default function SessionDetailScreen() {
             <Text style={styles.retryButtonText}>Retry</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          stickyHeaderIndices={[2]}
-        >
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
+      <StatusBar style="light" />
+      <View style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            stickyHeaderIndices={[2]}
+            contentContainerStyle={styles.scrollContent}
+          >
           {/* Back Button & Doctor Info */}
           <View style={styles.headerTop}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Ionicons name="arrow-back" size={24} color="#1E293B" />
+            <TouchableOpacity 
+              onPress={() => router.push('/(patient)/sessions' as any)} 
+              style={styles.backButton}
+            >
+              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
             </TouchableOpacity>
 
             {loading && !sessionDetail ? (
@@ -175,7 +195,12 @@ export default function SessionDetailScreen() {
           )}
 
           {/* Tab Bar */}
-          <View style={styles.tabBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.tabBarContainer}
+            contentContainerStyle={styles.tabBarContent}
+          >
             {TABS.map((tab) => (
               <TouchableOpacity
                 key={tab.key}
@@ -194,13 +219,14 @@ export default function SessionDetailScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
 
           {/* Tab Content */}
           <View style={styles.tabContent}>{renderTabContent()}</View>
         </ScrollView>
       </View>
     </View>
+    </SafeAreaView>
   );
 }
 
@@ -209,11 +235,13 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FFFFFF',
   },
+  scrollContent: {
+    paddingBottom: 16,
+  },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
   },
   errorContainer: {
     flex: 1,
@@ -244,7 +272,7 @@ const styles = StyleSheet.create({
   },
   headerTop: {
     paddingHorizontal: 16,
-    paddingTop: 60,
+    paddingTop: 16,
     paddingBottom: 16,
   },
   backButton: {
@@ -318,22 +346,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 16,
   },
-  tabBar: {
-    flexDirection: 'row',
+  tabBarContainer: {
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
+  },
+  tabBarContent: {
     paddingHorizontal: 4,
   },
   tab: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
+    paddingHorizontal: 20,
     gap: 6,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
+    minWidth: 100,
   },
   tabActive: {
     borderBottomColor: '#3B82F6',
