@@ -73,16 +73,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (token && userJson) {
         const user: User = JSON.parse(userJson);
         
-        // Verify token is still valid
-        const isValid = await authApi.verifyToken();
+        // Skip verification for demo tokens
+        const isDemoToken = token.startsWith('demo-jwt-token-');
         
-        if (isValid) {
+        if (isDemoToken) {
+          // For demo mode, directly restore without API verification
           dispatch({ type: 'RESTORE_TOKEN', token, user });
         } else {
-          // Token expired, clear storage
-          await SecureStore.deleteItemAsync('userToken');
-          await SecureStore.deleteItemAsync('userData');
-          dispatch({ type: 'RESTORE_TOKEN', token: null, user: null });
+          // Verify token is still valid
+          const isValid = await authApi.verifyToken();
+          
+          if (isValid) {
+            dispatch({ type: 'RESTORE_TOKEN', token, user });
+          } else {
+            // Token expired, clear storage
+            await SecureStore.deleteItemAsync('userToken');
+            await SecureStore.deleteItemAsync('userData');
+            dispatch({ type: 'RESTORE_TOKEN', token: null, user: null });
+          }
         }
       } else {
         dispatch({ type: 'RESTORE_TOKEN', token: null, user: null });
@@ -98,7 +106,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       dispatch({ type: 'SET_LOADING', isLoading: true });
 
-      const response = await authApi.login(email, mpin, role);
+      // DEMO MODE: Check for demo credentials
+      const isDemoLogin = email === 'demo@patient.com' || /^\d+$/.test(email);
+      
+      let response;
+      
+      if (isDemoLogin && mpin === '123456') {
+        // Create dummy response for demo mode
+        response = {
+          token: 'demo-jwt-token-' + Date.now(),
+          user: {
+            id: 'demo-user-' + Date.now(),
+            email: email,
+            role: role,
+            name: role === 'patient' ? 'Patient' : 'Staff Member',
+          },
+        };
+      } else {
+        // Real API call
+        response = await authApi.login(email, mpin, role);
+      }
 
       // Store token and user data securely
       await SecureStore.setItemAsync('userToken', response.token);

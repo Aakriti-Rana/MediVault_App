@@ -86,8 +86,19 @@ export default function LoginScreen() {
     setIsLoading(true);
 
     try {
-      // Use email for patients, staffId for staff
+      // DEMO MODE: Bypass API for testing UI navigation
       const identifier = selectedRole === 'patient' ? email.trim().toLowerCase() : staffId.trim();
+      const isDemoLogin = 
+        (selectedRole === 'patient' && identifier === 'demo@patient.com' && mpin === '123456') ||
+        (selectedRole === 'staff' && mpin === '123456');
+
+      if (isDemoLogin) {
+        // Mock login for demo purposes
+        await login(identifier, mpin.trim(), selectedRole === 'patient' ? 'patient' : 'doctor');
+        return;
+      }
+
+      // Use email for patients, staffId for staff
       // Map 'staff' to appropriate role (doctor or admin)
       const role: UserRole = selectedRole === 'patient' ? 'patient' : 'doctor';
       await login(identifier, mpin.trim(), role);
@@ -355,8 +366,8 @@ export default function LoginScreen() {
           <View style={styles.demoContainer}>
             <Text style={styles.demoText}>
               {selectedRole === 'patient'
-                ? 'Demo: priya@example.com + any 6-digit MPIN'
-                : 'Demo: 201 (Doctor) · 301 (Admin) · 401 (Reception) · 501 (Lab) · 601 (Pharmacy) + any 6-digit MPIN'}
+                ? '🎯 Demo Login: demo@patient.com + MPIN: 123456'
+                : '🎯 Demo Login: Any Staff ID (e.g. 201) + MPIN: 123456'}
             </Text>
           </View>
         </View>
