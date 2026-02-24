@@ -94,11 +94,12 @@ export default function PatientHomeScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#2563EB' }}>
-        <StatusBar style="light" />
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
-          <Text style={styles.loadingText}>Loading dashboard...</Text>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+        <View style={{ flex: 1, backgroundColor: '#2563EB' }}>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#FFFFFF" />
+            <Text style={styles.loadingText}>Loading dashboard...</Text>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -106,23 +107,23 @@ export default function PatientHomeScreen() {
 
   if (error && !dashboard) {
     return (
-      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#2563EB' }}>
-        <StatusBar style="light" />
-        <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
-          <Text style={styles.errorTitle}>Failed to Load</Text>
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={loadDashboard}>
-            <Text style={styles.retryButtonText}>Retry</Text>
-          </TouchableOpacity>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+        <View style={{ flex: 1, backgroundColor: '#2563EB' }}>
+          <View style={styles.errorContainer}>
+            <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
+            <Text style={styles.errorTitle}>Failed to Load</Text>
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={loadDashboard}>
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#2563EB' }}>
-      <StatusBar style="light" />
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
       <ScrollView
         style={styles.container}
         showsVerticalScrollIndicator={false}
@@ -133,7 +134,7 @@ export default function PatientHomeScreen() {
       >
       {/* Header with Gradient */}
       <LinearGradient
-        colors={['#3B82F6', '#2563EB', '#1D4ED8']}
+        colors={['#1D4ED8', '#3B82F6']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.header}
@@ -158,8 +159,9 @@ export default function PatientHomeScreen() {
         {/* Notification Reminder Card */}
         {showNotificationCard && (
           <View style={styles.notificationCard}>
+            <View style={styles.notificationAccent} />
             <View style={styles.notificationCardContent}>
-              <Ionicons name="notifications-outline" size={20} color="#3B82F6" />
+              <Ionicons name="notifications" size={20} color="#2563EB" />
               <Text style={styles.notificationCardText}>
                 Enable notifications for medicine reminders
               </Text>
@@ -209,18 +211,14 @@ export default function PatientHomeScreen() {
                 <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
               </View>
               <View style={styles.appointmentDetails}>
-                <View style={styles.appointmentDetailItem}>
-                  <Ionicons name="calendar-outline" size={16} color="#6B7280" />
-                  <Text style={styles.appointmentDetailText}>
-                    {formatDate(dashboard.nextAppointment.date)}
-                  </Text>
-                </View>
-                <View style={styles.appointmentDetailItem}>
-                  <Ionicons name="time-outline" size={16} color="#6B7280" />
-                  <Text style={styles.appointmentDetailText}>
-                    {dashboard.nextAppointment.time}
-                  </Text>
-                </View>
+                <Ionicons name="calendar-outline" size={14} color="#6B7280" />
+                <Text style={styles.appointmentDetailText}>
+                  {formatDate(dashboard.nextAppointment.date)}
+                </Text>
+                <Ionicons name="time-outline" size={14} color="#6B7280" style={{ marginLeft: 12 }} />
+                <Text style={styles.appointmentDetailText}>
+                  {dashboard.nextAppointment.time}
+                </Text>
               </View>
             </View>
           ) : (
@@ -257,8 +255,8 @@ export default function PatientHomeScreen() {
                 <View style={styles.medicineIcon}>
                   <Ionicons
                     name="medical-outline"
-                    size={24}
-                    color={medicine.taken ? '#10B981' : '#3B82F6'}
+                    size={20}
+                    color="#2563EB"
                   />
                 </View>
                 <View style={styles.medicineInfo}>
@@ -271,8 +269,7 @@ export default function PatientHomeScreen() {
                   <Text style={styles.medicineTime}>{medicine.time}</Text>
                   {medicine.taken ? (
                     <View style={styles.takenBadge}>
-                      <Ionicons name="checkmark" size={14} color="#10B981" />
-                      <Text style={styles.takenText}>Taken</Text>
+                      <Text style={styles.takenText}>✓ Taken</Text>
                     </View>
                   ) : (
                     <TouchableOpacity
@@ -285,7 +282,7 @@ export default function PatientHomeScreen() {
                       disabled={processingMedicine === medicine.id}
                     >
                       {processingMedicine === medicine.id ? (
-                        <ActivityIndicator size="small" color="#3B82F6" />
+                        <ActivityIndicator size="small" color="#2563EB" />
                       ) : (
                         <Text style={styles.markTakenButtonText}>Mark Taken</Text>
                       )}
@@ -298,6 +295,12 @@ export default function PatientHomeScreen() {
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>No medicines scheduled for today</Text>
             </View>
+          )}
+          
+          {dashboard?.medicines && dashboard.medicines.length > 0 && (
+            <TouchableOpacity style={styles.viewAllMedicines}>
+              <Text style={styles.viewAllMedicinesText}>View All Medicines →</Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -356,7 +359,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   header: {
-    paddingTop: 20,
+    paddingTop: 12,
     paddingBottom: 32,
     paddingHorizontal: 20,
     borderBottomLeftRadius: 24,
@@ -405,19 +408,29 @@ const styles = StyleSheet.create({
   },
   notificationCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    borderRadius: 12,
     padding: 16,
     marginBottom: 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.08,
     shadowRadius: 8,
     elevation: 2,
+    overflow: 'hidden',
+  },
+  notificationAccent: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+    backgroundColor: '#2563EB',
   },
   notificationCardContent: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 16,
+    marginLeft: 4,
     gap: 12,
   },
   notificationCardText: {
@@ -439,7 +452,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   allowButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#2563EB',
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 8,
@@ -490,9 +503,9 @@ const styles = StyleSheet.create({
     padding: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.08,
     shadowRadius: 8,
-    elevation: 2,
+    elevation: 3,
   },
   appointmentHeader: {
     flexDirection: 'row',
@@ -528,21 +541,17 @@ const styles = StyleSheet.create({
   },
   statusBadge: {
     backgroundColor: '#D1FAE5',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 20,
     marginRight: 8,
   },
   statusBadgeText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: '#059669',
+    color: '#065F46',
   },
   appointmentDetails: {
-    flexDirection: 'row',
-    gap: 16,
-  },
-  appointmentDetailItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -568,9 +577,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#F9FAFB',
   },
   medicineIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#EFF6FF',
     justifyContent: 'center',
     alignItems: 'center',
@@ -599,9 +608,9 @@ const styles = StyleSheet.create({
   },
   markTakenButton: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#3B82F6',
-    paddingHorizontal: 16,
+    borderWidth: 1.5,
+    borderColor: '#2563EB',
+    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
   },
@@ -609,18 +618,28 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   markTakenButtonText: {
-    fontSize: 14,
-    color: '#3B82F6',
+    fontSize: 13,
+    color: '#2563EB',
     fontWeight: '600',
   },
   takenBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   takenText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#10B981',
+    fontWeight: '600',
+  },
+  viewAllMedicines: {
+    marginTop: 8,
+    alignItems: 'center',
+  },
+  viewAllMedicinesText: {
+    fontSize: 14,
+    color: '#2563EB',
     fontWeight: '600',
   },
   emptyCard: {

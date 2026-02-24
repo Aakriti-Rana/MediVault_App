@@ -24,6 +24,7 @@ function RootLayoutNav() {
 
     const inAuthGroup = segments[0] === '(auth)';
     const inPatientGroup = segments[0] === '(patient)';
+    const inDoctorGroup = segments[0] === '(doctor)';
 
     if (!state.isAuthenticated && !inAuthGroup) {
       // Redirect to login if not authenticated
@@ -33,7 +34,7 @@ function RootLayoutNav() {
       if (state.user?.role === 'patient') {
         router.replace('/(patient)/home');
       } else if (state.user?.role === 'doctor') {
-        router.replace('/(tabs)');
+        router.replace('/(doctor)/dashboard');
       } else if (state.user?.role === 'admin') {
         router.replace('/(tabs)');
       } else {
@@ -43,6 +44,9 @@ function RootLayoutNav() {
     } else if (state.isAuthenticated && state.user?.role === 'patient' && !inPatientGroup) {
       // Ensure patients stay in patient group
       router.replace('/(patient)/home');
+    } else if (state.isAuthenticated && state.user?.role === 'doctor' && !inDoctorGroup) {
+      // Ensure doctors stay in doctor group
+      router.replace('/(doctor)/dashboard');
     }
   }, [state.isAuthenticated, state.isLoading, state.user?.role, segments]);
 
@@ -51,10 +55,10 @@ function RootLayoutNav() {
       <Stack>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(patient)" options={{ headerShown: false }} />
+        <Stack.Screen name="(doctor)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
       </Stack>
-      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }
@@ -62,6 +66,7 @@ function RootLayoutNav() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
+      <StatusBar style="light" backgroundColor="#000000" />
       <AuthProvider>
         <RootLayoutNav />
       </AuthProvider>
