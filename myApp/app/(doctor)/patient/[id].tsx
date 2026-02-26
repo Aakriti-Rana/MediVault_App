@@ -84,7 +84,7 @@ export default function PatientSessionScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
-      <View style={styles.container}>
+      <ScrollView style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
           <TouchableOpacity
@@ -151,7 +151,7 @@ export default function PatientSessionScreen() {
           {activeTab === 'Vitals' && <VitalsTab session={session} patientId={id} />}
           {activeTab === 'AI Chat' && <AIChatTab session={session} patientId={id} />}
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -208,6 +208,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingVertical: 12,
+    margin: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },

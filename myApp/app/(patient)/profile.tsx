@@ -99,7 +99,7 @@ export default function ProfileScreen() {
   const bmiInfo = profile ? calculateBMI(profile.weight, profile.height) : null;
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#000000' }}>
       <StatusBar style="dark" />
       <ScrollView
         style={styles.scrollView}
@@ -275,6 +275,7 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+    backgroundColor: '#F8FAFC',
   },
   scrollContent: {
     paddingBottom: 100,

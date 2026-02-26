@@ -248,7 +248,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 20,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#eae8f3',
+    
+    
+    
   },
   headerLeft: {
     flex: 1,
