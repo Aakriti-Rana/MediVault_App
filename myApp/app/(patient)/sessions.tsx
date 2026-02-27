@@ -148,10 +148,9 @@ export default function SessionsScreen() {
           </View>
         ) : (
           sessions.map((session) => (
-            <TouchableOpacity
+            <View
               key={session.id}
               style={styles.sessionCard}
-              onPress={() => handleSessionPress(session.id)}
             >
               <View style={styles.sessionHeader}>
                 <View style={styles.doctorRow}>
@@ -160,7 +159,9 @@ export default function SessionsScreen() {
                   </View>
                   <View style={styles.doctorInfo}>
                     <View style={styles.doctorNameRow}>
-                      <Text style={styles.doctorName}>{session.doctorName}</Text>
+                      <TouchableOpacity onPress={() => handleSessionPress(session.id)}>
+                        <Text style={[styles.doctorName, { textDecorationLine: 'underline' }]}>{session.doctorName}</Text>
+                      </TouchableOpacity>
                       <View
                         style={[
                           styles.statusBadge,
@@ -183,7 +184,6 @@ export default function SessionsScreen() {
                     </View>
                     <Text style={styles.specialty}>{session.specialty}</Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#CBD5E1" />
                 </View>
               </View>
 
@@ -215,7 +215,7 @@ export default function SessionsScreen() {
                 <Text style={styles.chiefComplaint}>{session.chiefComplaint}</Text>
                 <Text style={styles.lastVisit}>{session.lastVisit}</Text>
               </View>
-            </TouchableOpacity>
+            </View>
           ))
         )}
       </ScrollView>

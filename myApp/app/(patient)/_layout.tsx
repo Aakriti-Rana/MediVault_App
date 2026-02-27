@@ -76,50 +76,80 @@ export default function PatientLayout() {
             <Tabs.Screen
                 name="session"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/[id]"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/components/AIChatTab"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/components/LabTab"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/components/ReportsTab"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/components/RxTab"
+                options={{
+                    href: null,
                 }}
             />
 
             <Tabs.Screen
                 name="profile/components/InfoCard"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
             <Tabs.Screen
                 name="profile/components/EditProfileModal"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
             <Tabs.Screen
                 name="diet/components/DaySelector"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
             <Tabs.Screen
                 name="diet/components/DailyProgressCard"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
             <Tabs.Screen
                 name="diet/components/MealSection"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
             <Tabs.Screen
                 name="diet/components/MealItem"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
             <Tabs.Screen
                 name="diet/components/AddMealModal"
                 options={{
-                    tabBarButton: () => null,
+                    href: null,
                 }}
             />
         </Tabs>
