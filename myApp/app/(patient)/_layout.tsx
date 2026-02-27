@@ -111,6 +111,12 @@ export default function PatientLayout() {
             />
 
             <Tabs.Screen
+                name="profile/components/ProfileHeader"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
                 name="profile/components/InfoCard"
                 options={{
                     href: null,

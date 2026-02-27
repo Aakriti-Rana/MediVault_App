@@ -83,7 +83,7 @@ export default function DoctorDashboardScreen() {
           </View>
           <TouchableOpacity style={styles.notificationButton}>
             <Ionicons name="notifications-outline" size={24} color="#1F2937" />
-            {dashboard?.unreadNotifications && dashboard.unreadNotifications > 0 && (
+            {!!dashboard?.unreadNotifications && dashboard.unreadNotifications > 0 && (
               <View style={styles.notificationBadge} />
             )}
           </TouchableOpacity>
@@ -119,7 +119,7 @@ export default function DoctorDashboardScreen() {
           >
             <View style={[styles.statIconContainer, { backgroundColor: '#FEF3C7' }]}>
               <Ionicons name="alert-circle" size={20} color="#D97706" />
-              {dashboard?.stats.pendingReviews && dashboard.stats.pendingReviews > 0 && (
+              {!!dashboard?.stats.pendingReviews && dashboard.stats.pendingReviews > 0 && (
                 <View style={styles.attentionDot} />
               )}
             </View>
