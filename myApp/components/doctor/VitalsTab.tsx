@@ -38,7 +38,7 @@ export default function VitalsTab({ session, patientId }: VitalsTabProps) {
           <Text style={styles.actionButtonText}>Record Vitals</Text>
         </TouchableOpacity>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color="#1B4F8A" />
           <Text style={styles.loadingText}>Loading vitals...</Text>
         </View>
       </View>
@@ -53,7 +53,7 @@ export default function VitalsTab({ session, patientId }: VitalsTabProps) {
           <Text style={styles.actionButtonText}>Record Vitals</Text>
         </TouchableOpacity>
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={48} color="#EF4444" />
+          <Ionicons name="alert-circle-outline" size={48} color="#B91C1C" />
           <Text style={styles.errorTitle}>Failed to Load</Text>
           <Text style={styles.errorText}>{session.vitalsError}</Text>
           <TouchableOpacity
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     marginHorizontal: 16,
     marginVertical: 12,
     paddingVertical: 14,
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,

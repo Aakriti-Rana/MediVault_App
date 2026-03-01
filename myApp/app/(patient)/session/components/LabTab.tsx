@@ -10,33 +10,33 @@ interface LabTabProps {
 
 const STATUS_CONFIG = {
   COMPLETED: {
-    borderColor: '#10B981',
-    backgroundColor: '#D1FAE5',
-    textColor: '#059669',
+    borderColor: '#15803D',
+    backgroundColor: '#DCFCE7',
+    textColor: '#15803D',
     label: 'COMPLETED',
   },
   SAMPLE_COLLECTED: {
-    borderColor: '#F59E0B',
-    backgroundColor: '#FEF3C7',
-    textColor: '#D97706',
+    borderColor: '#0369A1',
+    backgroundColor: '#E0F2FE',
+    textColor: '#0369A1',
     label: 'SAMPLE COLLECTED',
   },
   ORDERED: {
-    borderColor: '#3B82F6',
-    backgroundColor: '#DBEAFE',
-    textColor: '#2563EB',
+    borderColor: '#1B4F8A',
+    backgroundColor: '#EFF6FF',
+    textColor: '#1B4F8A',
     label: 'ORDERED',
   },
 };
 
 const RESULT_CONFIG = {
   NORMAL: {
-    backgroundColor: '#D1FAE5',
-    textColor: '#059669',
+    backgroundColor: '#DCFCE7',
+    textColor: '#15803D',
   },
   ABNORMAL: {
-    backgroundColor: '#FEE2E2',
-    textColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+    textColor: '#B91C1C',
   },
 };
 

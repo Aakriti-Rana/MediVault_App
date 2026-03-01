@@ -1,7 +1,25 @@
 import React, { createContext, useContext, useReducer, useEffect, ReactNode } from 'react';
+import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { authApi } from '@/api/authApi';
 import { AuthState, AuthContextType, User, UserRole } from '@/types/auth';
+
+// ── Platform-safe storage ─────────────────────────────────────────────────────
+// expo-secure-store is native-only; fall back to localStorage on web.
+const storage = {
+  async get(key: string): Promise<string | null> {
+    if (Platform.OS === 'web') return localStorage.getItem(key);
+    return SecureStore.getItemAsync(key);
+  },
+  async set(key: string, value: string): Promise<void> {
+    if (Platform.OS === 'web') { localStorage.setItem(key, value); return; }
+    return SecureStore.setItemAsync(key, value);
+  },
+  async remove(key: string): Promise<void> {
+    if (Platform.OS === 'web') { localStorage.removeItem(key); return; }
+    return SecureStore.deleteItemAsync(key);
+  },
+};
 
 // Action types
 type AuthAction =
@@ -67,8 +85,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     try {
       dispatch({ type: 'SET_LOADING', isLoading: true });
       
-      const token = await SecureStore.getItemAsync('userToken');
-      const userJson = await SecureStore.getItemAsync('userData');
+      const token = await storage.get('userToken');
+      const userJson = await storage.get('userData');
 
       if (token && userJson) {
         const user: User = JSON.parse(userJson);
@@ -87,8 +105,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             dispatch({ type: 'RESTORE_TOKEN', token, user });
           } else {
             // Token expired, clear storage
-            await SecureStore.deleteItemAsync('userToken');
-            await SecureStore.deleteItemAsync('userData');
+            await storage.remove('userToken');
+            await storage.remove('userData');
             dispatch({ type: 'RESTORE_TOKEN', token: null, user: null });
           }
         }
@@ -113,13 +131,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       
       if (isDemoLogin && mpin === '123456') {
         // Create dummy response for demo mode
+        // IDs match the mock data in SessionContext (DEMO_PATIENT_ID / DEMO_DOCTOR_ID)
         response = {
           token: 'demo-jwt-token-' + Date.now(),
           user: {
-            id: 'demo-user-' + Date.now(),
+            id: role === 'patient' ? 'pat-001' : 'doc-001',
             email: email,
             role: role,
-            name: role === 'patient' ? 'Patient' : 'Staff Member',
+            name: role === 'patient' ? 'Aarav Sharma' : 'Dr. Rohit Mehta',
           },
         };
       } else {
@@ -128,8 +147,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
 
       // Store token and user data securely
-      await SecureStore.setItemAsync('userToken', response.token);
-      await SecureStore.setItemAsync('userData', JSON.stringify(response.user));
+      await storage.set('userToken', response.token);
+      await storage.set('userData', JSON.stringify(response.user));
 
       dispatch({ type: 'LOGIN', token: response.token, user: response.user });
     } catch (error: any) {
@@ -146,16 +165,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Call logout API (optional)
       await authApi.logout();
 
-      // Clear secure storage
-      await SecureStore.deleteItemAsync('userToken');
-      await SecureStore.deleteItemAsync('userData');
+      // Clear storage
+      await storage.remove('userToken');
+      await storage.remove('userData');
 
       dispatch({ type: 'LOGOUT' });
     } catch (error) {
       console.error('Error during logout:', error);
       // Still logout locally even if API call fails
-      await SecureStore.deleteItemAsync('userToken');
-      await SecureStore.deleteItemAsync('userData');
+      await storage.remove('userToken');
+      await storage.remove('userData');
       dispatch({ type: 'LOGOUT' });
     }
   };

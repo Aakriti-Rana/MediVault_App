@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useDoctorProfile } from '@/hooks/useDoctorProfile';
 import { useAuth } from '@/context/AuthContext';
@@ -50,7 +50,13 @@ export default function ProfileScreen() {
   };
 
   // Handle logout
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Are you sure you want to logout?')) return;
+      await logout();
+      router.replace('/(auth)/login' as any);
+      return;
+    }
     Alert.alert(
       'Logout',
       'Are you sure you want to logout?',
@@ -75,13 +81,13 @@ export default function ProfileScreen() {
   // Loading state
   if (loading) {
     return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
         <View style={styles.container}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Profile</Text>
           </View>
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#2563EB" />
+            <ActivityIndicator size="large" color="#1B4F8A" />
             <Text style={styles.loadingText}>Loading profile...</Text>
           </View>
         </View>
@@ -92,13 +98,13 @@ export default function ProfileScreen() {
   // Error state
   if (error || !profile) {
     return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
         <View style={styles.container}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>Profile</Text>
           </View>
           <View style={styles.errorContainer}>
-            <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
+            <Ionicons name="alert-circle-outline" size={64} color="#B91C1C" />
             <Text style={styles.errorTitle}>Failed to load profile</Text>
             <Text style={styles.errorText}>{error || 'An error occurred'}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={refetch}>
@@ -114,7 +120,7 @@ export default function ProfileScreen() {
   const age = calculateAge(profile.dateOfBirth);
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
       <View style={styles.container}>
         {/* Header (Fixed) */}
         <View style={styles.header}>
@@ -135,20 +141,15 @@ export default function ProfileScreen() {
         >
           {/* Section 1: Doctor Identity Card */}
           <View style={styles.card}>
-            <LinearGradient
-              colors={['#F97316', '#DC2626']}
-              style={styles.avatar}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0, y: 1 }}
-            >
+            <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initials}</Text>
-            </LinearGradient>
+            </View>
             <Text style={styles.doctorName}>
               Dr. {profile.firstName} {profile.lastName}
             </Text>
             <Text style={styles.staffId}>Staff ID: {profile.staffId}</Text>
             <View style={styles.specialtyRow}>
-              <Ionicons name="medkit-outline" size={14} color="#2563EB" />
+              <Ionicons name="medkit-outline" size={14} color="#1B4F8A" />
               <Text style={styles.specialtyText}>{profile.specialty}</Text>
             </View>
           </View>
@@ -350,7 +351,7 @@ export default function ProfileScreen() {
 
           {/* Logout Button */}
           <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-            <Ionicons name="log-out-outline" size={20} color="#EF4444" />
+            <Ionicons name="log-out-outline" size={20} color="#B91C1C" />
             <Text style={styles.logoutText}>Logout</Text>
           </TouchableOpacity>
         </ScrollView>
@@ -430,7 +431,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   retryButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 10,
@@ -456,6 +457,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
+    backgroundColor: '#1B4F8A',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 12,
@@ -484,7 +486,7 @@ const styles = StyleSheet.create({
   specialtyText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#2563EB',
+    color: '#1B4F8A',
   },
   cardTitle: {
     fontSize: 17,
@@ -522,7 +524,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   blueText: {
-    color: '#2563EB',
+    color: '#1B4F8A',
   },
   divider: {
     height: 1,
@@ -534,9 +536,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFF5F5',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1.5,
-    borderColor: '#FCA5A5',
+    borderColor: '#FECACA',
     borderRadius: 12,
     paddingVertical: 16,
     marginTop: 16,
@@ -545,6 +547,6 @@ const styles = StyleSheet.create({
   logoutText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#EF4444',
+    color: '#B91C1C',
   },
 });

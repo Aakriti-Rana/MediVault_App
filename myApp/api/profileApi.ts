@@ -1,6 +1,6 @@
 import apiClient from './apiClient';
 import { PatientProfile, UpdateProfilePayload } from '@/types/profile';
-import * as SecureStore from 'expo-secure-store';
+import { getToken } from './tokenStorage';
 
 // Demo data for profile
 const DUMMY_PROFILE: PatientProfile = {
@@ -28,7 +28,7 @@ export const profileApi = {
    */
   getProfile: async (): Promise<PatientProfile> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
 
       if (isDemoMode) {
@@ -50,7 +50,7 @@ export const profileApi = {
    */
   updateProfile: async (data: UpdateProfilePayload): Promise<PatientProfile> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
 
       if (isDemoMode) {

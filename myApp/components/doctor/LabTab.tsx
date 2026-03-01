@@ -34,11 +34,11 @@ export default function LabTab({ session, patientId }: LabTabProps) {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'COMPLETED':
-        return { bg: '#D1FAE5', text: '#065F46' };
+        return { bg: '#DCFCE7', text: '#15803D' };
       case 'SAMPLE_COLLECTED':
-        return { bg: '#FEF3C7', text: '#92400E' };
+        return { bg: '#E0F2FE', text: '#0369A1' };
       case 'ORDERED':
-        return { bg: '#DBEAFE', text: '#1D4ED8' };
+        return { bg: '#EFF6FF', text: '#1B4F8A' };
       default:
         return { bg: '#F3F4F6', text: '#6B7280' };
     }
@@ -47,11 +47,11 @@ export default function LabTab({ session, patientId }: LabTabProps) {
   const getBorderColor = (status: string) => {
     switch (status) {
       case 'COMPLETED':
-        return '#10B981';
+        return '#15803D';
       case 'SAMPLE_COLLECTED':
-        return '#F59E0B';
+        return '#0369A1';
       case 'ORDERED':
-        return '#3B82F6';
+        return '#1B4F8A';
       default:
         return '#9CA3AF';
     }
@@ -59,9 +59,9 @@ export default function LabTab({ session, patientId }: LabTabProps) {
 
   const getInterpretationColor = (interpretation: string) => {
     if (interpretation === 'NORMAL') {
-      return { bg: '#D1FAE5', text: '#065F46' };
+      return { bg: '#DCFCE7', text: '#15803D' };
     }
-    return { bg: '#FEE2E2', text: '#991B1B' };
+    return { bg: '#FEF2F2', text: '#B91C1C' };
   };
 
   if (session.labsLoading) {
@@ -72,7 +72,7 @@ export default function LabTab({ session, patientId }: LabTabProps) {
           <Text style={styles.actionButtonText}>Order Lab Tests</Text>
         </TouchableOpacity>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color="#1B4F8A" />
           <Text style={styles.loadingText}>Loading lab orders...</Text>
         </View>
       </View>
@@ -87,7 +87,7 @@ export default function LabTab({ session, patientId }: LabTabProps) {
           <Text style={styles.actionButtonText}>Order Lab Tests</Text>
         </TouchableOpacity>
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={48} color="#EF4444" />
+          <Ionicons name="alert-circle-outline" size={48} color="#B91C1C" />
           <Text style={styles.errorTitle}>Failed to Load</Text>
           <Text style={styles.errorText}>{session.labsError}</Text>
           <TouchableOpacity
@@ -198,7 +198,7 @@ export default function LabTab({ session, patientId }: LabTabProps) {
 
                     {lab.isReviewed && (
                       <View style={styles.reviewedBadge}>
-                        <Ionicons name="checkmark-circle" size={16} color="#10B981" />
+                        <Ionicons name="checkmark-circle" size={16} color="#15803D" />
                         <Text style={styles.reviewedText}>Reviewed</Text>
                       </View>
                     )}
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     marginHorizontal: 16,
     marginVertical: 12,
     paddingVertical: 14,
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 8,
@@ -405,6 +405,6 @@ const styles = StyleSheet.create({
   reviewedText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#10B981',
+    color: '#15803D',
   },
 });

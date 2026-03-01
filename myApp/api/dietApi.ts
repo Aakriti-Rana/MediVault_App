@@ -5,7 +5,7 @@ import {
   UpdateMealStatusRequest,
   Meal,
 } from '@/types/diet';
-import * as SecureStore from 'expo-secure-store';
+import { getToken } from './tokenStorage';
 
 // Demo data for diet planner
 const DUMMY_DIET_DATA: Record<string, DietDayData> = {
@@ -101,7 +101,7 @@ export const dietApi = {
    */
   getDayData: async (date: string): Promise<DietDayData> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
 
       if (isDemoMode) {
@@ -135,7 +135,7 @@ export const dietApi = {
    */
   addMeal: async (mealData: AddMealRequest): Promise<Meal> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
 
       if (isDemoMode) {
@@ -174,7 +174,7 @@ export const dietApi = {
     completed: boolean
   ): Promise<void> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
 
       if (isDemoMode) {
@@ -196,7 +196,7 @@ export const dietApi = {
    */
   deleteMeal: async (mealId: string): Promise<void> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
 
       if (isDemoMode) {

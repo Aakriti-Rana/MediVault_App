@@ -32,29 +32,29 @@ export default function ScheduleScreen() {
 
   const dateScrollRef = useRef<ScrollView>(null);
 
-  // Helper to get avatar color based on initials
+  // Helper to get avatar color based on initials — clinical palette only
   const getAvatarColor = (initials: string): string => {
     const firstLetter = initials.charAt(0).toUpperCase();
-    if (firstLetter <= 'E') return '#4F46E5'; // indigo
-    if (firstLetter <= 'J') return '#0891B2'; // cyan
-    if (firstLetter <= 'O') return '#059669'; // emerald
-    if (firstLetter <= 'T') return '#2563EB'; // blue
-    return '#7C3AED'; // purple
+    if (firstLetter <= 'E') return '#1B4F8A'; // primary blue
+    if (firstLetter <= 'J') return '#1E40AF'; // blue-800
+    if (firstLetter <= 'O') return '#374151'; // slate-700
+    if (firstLetter <= 'T') return '#0369A1'; // sky-700
+    return '#334155'; // slate-700
   };
 
-  // Status colors
+  // Status colors — 4-color system
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'CONFIRMED':
-        return { bg: '#D1FAE5', text: '#065F46' };
+        return { bg: '#DCFCE7', text: '#15803D' };  // green — confirmed/success
       case 'PENDING':
-        return { bg: '#FEF3C7', text: '#92400E' };
+        return { bg: '#E0F2FE', text: '#0369A1' };  // light blue — awaiting
       case 'CANCELLED':
-        return { bg: '#FEE2E2', text: '#991B1B' };
+        return { bg: '#FEF2F2', text: '#B91C1C' };  // error red — cancelled
       case 'COMPLETED':
-        return { bg: '#F3F4F6', text: '#374151' };
+        return { bg: '#F1F5F9', text: '#475569' };  // gray — closed/done
       default:
-        return { bg: '#F3F4F6', text: '#6B7280' };
+        return { bg: '#F1F5F9', text: '#475569' };
     }
   };
 
@@ -155,7 +155,7 @@ export default function ScheduleScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
       <View style={styles.container}>
         {/* Header (Fixed) */}
         <View style={styles.header}>
@@ -167,7 +167,7 @@ export default function ScheduleScreen() {
         <View style={styles.dateSelectorContainer}>
           {weekLoading ? (
             <View style={styles.dateLoadingContainer}>
-              <ActivityIndicator size="small" color="#2563EB" />
+              <ActivityIndicator size="small" color="#1B4F8A" />
             </View>
           ) : (
             <ScrollView
@@ -184,7 +184,7 @@ export default function ScheduleScreen() {
         {/* Appointments List (Scrollable) */}
         {appointmentsLoading && appointments.length === 0 ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#2563EB" />
+            <ActivityIndicator size="large" color="#1B4F8A" />
             <Text style={styles.loadingText}>Loading appointments...</Text>
           </View>
         ) : appointments.length === 0 ? (
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayCardSelected: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
   },
   dayCardUnselected: {
     backgroundColor: '#F1F5F9',
@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   aptCountUnselected: {
-    color: '#2563EB',
+    color: '#1B4F8A',
   },
   dotIndicator: {
     width: 6,
@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   dotIndicatorUnselected: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
   },
   scrollView: {
     flex: 1,

@@ -6,7 +6,7 @@ import {
   UploadedReport,
   ChatResponse
 } from '@/types/session';
-import * as SecureStore from 'expo-secure-store';
+import { getToken } from './tokenStorage';
 
 // Dummy data for demo mode
 const DUMMY_SESSION_DETAIL: SessionDetail = {
@@ -94,7 +94,7 @@ export const sessionApi = {
    */
   getSessionDetail: async (sessionId: string): Promise<SessionDetail> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -116,7 +116,7 @@ export const sessionApi = {
    */
   getPrescriptions: async (sessionId: string): Promise<Prescription[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -138,7 +138,7 @@ export const sessionApi = {
    */
   getLabOrders: async (sessionId: string): Promise<LabOrder[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -160,7 +160,7 @@ export const sessionApi = {
    */
   getReports: async (sessionId: string): Promise<UploadedReport[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -182,7 +182,7 @@ export const sessionApi = {
    */
   uploadReport: async (sessionId: string, file: any): Promise<UploadedReport> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -224,7 +224,7 @@ export const sessionApi = {
    */
   deleteReport: async (sessionId: string, reportId: string): Promise<void> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -246,7 +246,7 @@ export const sessionApi = {
    */
   sendChatMessage: async (sessionId: string, message: string): Promise<ChatResponse> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {

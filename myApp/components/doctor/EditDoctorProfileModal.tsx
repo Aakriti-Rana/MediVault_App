@@ -524,8 +524,8 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   pillSelected: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
+    borderColor: '#1B4F8A',
   },
   pillText: {
     fontSize: 13,
@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   saveButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     marginHorizontal: 20,
     marginTop: 24,
     paddingVertical: 14,

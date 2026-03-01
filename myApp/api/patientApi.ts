@@ -1,6 +1,6 @@
 import apiClient from './apiClient';
 import { PatientDashboard } from '@/types/patient';
-import * as SecureStore from 'expo-secure-store';
+import { getToken } from './tokenStorage';
 
 // Dummy data for demo mode
 const DUMMY_DASHBOARD: PatientDashboard = {
@@ -60,7 +60,7 @@ export const patientApi = {
   getDashboard: async (): Promise<PatientDashboard> => {
     try {
       // Check if demo mode
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -84,7 +84,7 @@ export const patientApi = {
   markMedicineTaken: async (medicineId: string): Promise<void> => {
     try {
       // Check if demo mode
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {

@@ -66,16 +66,16 @@ export const useProfileData = (): UseProfileDataReturn => {
 
     if (bmiValue < 18.5) {
       category = 'Underweight';
-      color = '#F59E0B';
+      color = '#0369A1';
     } else if (bmiValue >= 18.5 && bmiValue < 25) {
       category = 'Normal';
-      color = '#10B981';
+      color = '#15803D';
     } else if (bmiValue >= 25 && bmiValue < 30) {
       category = 'Overweight';
-      color = '#F97316';
+      color = '#B91C1C';
     } else {
       category = 'Obese';
-      color = '#EF4444';
+      color = '#B91C1C';
     }
 
     return {

@@ -162,7 +162,7 @@ export default function LoginScreen() {
           {/* Header with Logo */}
           <View style={styles.header}>
             <View style={styles.logoContainer}>
-              <Ionicons name="shield-checkmark" size={48} color="#3B82F6" />
+              <Ionicons name="shield-checkmark" size={48} color="#1B4F8A" />
             </View>
             <Text style={styles.appTitle}>MediVault</Text>
             <Text style={styles.appSubtitle}>Your Health. Secured. Simplified.</Text>
@@ -313,7 +313,7 @@ export default function LoginScreen() {
               accessibilityRole="alert"
               accessibilityLiveRegion="polite"
             >
-              <Ionicons name="alert-circle" size={16} color="#EF4444" />
+              <Ionicons name="alert-circle" size={16} color="#B91C1C" />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           ) : null}
@@ -379,7 +379,7 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#3B82F6', // Blue gradient background
+    backgroundColor: '#1B4F8A', // Blue gradient background
   },
   scrollContent: {
     flexGrow: 1,
@@ -518,13 +518,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5E7EB',
   },
   dotFilled: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
   },
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -532,25 +532,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   errorText: {
-    color: '#DC2626',
+    color: '#B91C1C',
     fontSize: 13,
     fontWeight: '500',
     flex: 1,
   },
   loginButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
     borderRadius: 14,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#3B82F6',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
   loginButtonDisabled: {
     opacity: 0.6,
@@ -566,7 +558,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   forgotText: {
-    color: '#3B82F6',
+    color: '#1B4F8A',
     fontSize: 15,
     fontWeight: '600',
   },
@@ -581,7 +573,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   registerLink: {
-    color: '#3B82F6',
+    color: '#1B4F8A',
     fontSize: 14,
     fontWeight: '600',
   },

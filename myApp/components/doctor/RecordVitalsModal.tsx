@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#F1F5F9',
   },
   saveButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: 'center',

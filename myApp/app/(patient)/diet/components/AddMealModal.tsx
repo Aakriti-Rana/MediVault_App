@@ -290,8 +290,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   mealTypeButtonActive: {
-    backgroundColor: '#3B82F6',
-    borderColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
+    borderColor: '#1B4F8A',
   },
   mealTypeText: {
     fontSize: 13,
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: 12,
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
     alignItems: 'center',
   },
   submitButtonDisabled: {

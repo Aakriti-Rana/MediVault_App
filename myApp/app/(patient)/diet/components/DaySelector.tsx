@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dayButtonActive: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
   },
   dayText: {
     fontSize: 15,

@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     alignSelf: 'flex-end',
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
     borderBottomRightRadius: 4,
   },
   assistantBubble: {
@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   },
   quickReplyText: {
     fontSize: 14,
-    color: '#3B82F6',
+    color: '#1B4F8A',
     fontWeight: '500',
   },
   loadingBubble: {
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
     justifyContent: 'center',
     alignItems: 'center',
   },

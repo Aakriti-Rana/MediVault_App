@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 
 interface ProfileHeaderProps {
   firstName: string;
@@ -29,14 +28,9 @@ export const ProfileHeader = React.memo<ProfileHeaderProps>(
 
     return (
       <View style={styles.container}>
-        <LinearGradient
-          colors={['#3B82F6', '#06B6D4']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.avatar}
-        >
+        <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initial}</Text>
-        </LinearGradient>
+        </View>
 
         <Text style={styles.name}>{fullName}</Text>
         <Text style={styles.patientId}>{patientId}</Text>
@@ -63,6 +57,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
+    backgroundColor: '#1B4F8A',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -80,7 +75,7 @@ const styles = StyleSheet.create({
   },
   patientId: {
     fontSize: 14,
-    color: '#06B6D4',
+    color: '#64748B',
     marginBottom: 16,
     fontWeight: '500',
   },

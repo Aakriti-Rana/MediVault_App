@@ -36,10 +36,10 @@ export default function PatientsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
         <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#2563EB" />
+            <ActivityIndicator size="large" color="#1B4F8A" />
             <Text style={styles.loadingText}>Loading patients...</Text>
           </View>
         </View>
@@ -49,10 +49,10 @@ export default function PatientsScreen() {
 
   if (error && patients.length === 0) {
     return (
-      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
         <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
           <View style={styles.errorContainer}>
-            <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
+            <Ionicons name="alert-circle-outline" size={64} color="#B91C1C" />
             <Text style={styles.errorTitle}>Failed to Load</Text>
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={refetch}>
@@ -66,7 +66,7 @@ export default function PatientsScreen() {
 
   const getStatusColor = (status: string) => {
     if (status === 'ACTIVE') {
-      return { bg: '#DBEAFE', text: '#1D4ED8' };
+      return { bg: '#EFF6FF', text: '#1B4F8A' };
     }
     return { bg: '#F3F4F6', text: '#6B7280' };
   };
@@ -121,7 +121,7 @@ export default function PatientsScreen() {
             <Ionicons
               name={patient.isPinned ? 'pin' : 'pin-outline'}
               size={20}
-              color={patient.isPinned ? '#2563EB' : '#9CA3AF'}
+              color={patient.isPinned ? '#1B4F8A' : '#9CA3AF'}
             />
           </TouchableOpacity>
           <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
@@ -139,7 +139,7 @@ export default function PatientsScreen() {
   const showEmpty = patients.length === 0 && searchQuery.trim() === '';
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000000' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   retryButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 12,
@@ -313,6 +313,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 12,
+    
   },
   headerTitle: {
     fontSize: 28,
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
   },
   filterTabActive: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
   },
   filterTabText: {
     fontSize: 14,
@@ -451,7 +452,7 @@ const styles = StyleSheet.create({
   },
   lastVisitValue: {
     fontSize: 12,
-    color: '#2563EB',
+    color: '#1B4F8A',
     fontWeight: '600',
   },
   actions: {

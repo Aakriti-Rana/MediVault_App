@@ -1,4 +1,10 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * Patient — Session Detail Screen
+ * Scoped to a single DiagnosisSession (sessionId from route params).
+ * All data (reports, prescriptions, labs, AI chat) is fetched via
+ * SessionContext — replace context calls with API calls when backend is ready.
+ */
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,402 +12,889 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
+  Alert,
+  TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as DocumentPicker from 'expo-document-picker';
+import { useSession } from '@/context/SessionContext';
 import { useAuth } from '@/context/AuthContext';
-import { useSessionData } from '@/hooks/useSessionData';
-import { RxTab } from './components/RxTab';
-import { LabTab } from './components/LabTab';
-import { ReportsTab } from './components/ReportsTab';
-import { AIChatTab } from './components/AIChatTab';
+import {
+  SESSION_STATUS_CONFIG,
+  MedicalReport,
+  Prescription,
+  LabOrder,
+  AIChatMessage,
+} from '@/types/session';
 
-type TabType = 'rx' | 'lab' | 'reports' | 'ai';
+// ── Palette ─────────────────────────────────────────────────
+const C = {
+  bg:          '#F8FAFC',
+  surface:     '#FFFFFF',
+  primary:     '#1B4F8A',
+  primarySoft: '#EFF6FF',
+  info:        '#0369A1',   // light blue — awaiting/info states
+  infoSoft:    '#E0F2FE',
+  text:        '#0F172A',
+  sub:         '#475569',
+  muted:       '#94A3B8',
+  border:      '#E2E8F0',
+  divider:     '#F1F5F9',
+  red:         '#B91C1C',
+  redSoft:     '#FEF2F2',
+  green:       '#15803D',   // success / issued / completed
+  greenSoft:   '#DCFCE7',
+};
 
-const TABS: { key: TabType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'rx', label: 'Rx', icon: 'medical' },
-  { key: 'lab', label: 'Lab', icon: 'flask' },
-  { key: 'reports', label: 'Reports', icon: 'document-text' },
-  { key: 'ai', label: 'AI Chat', icon: 'chatbubbles' },
+type TabKey = 'reports' | 'ai' | 'rx' | 'lab';
+
+const TABS: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'reports', label: 'Reports',  icon: 'document-text-outline' },
+  { key: 'ai',      label: 'AI Chat',  icon: 'chatbubbles-outline' },
+  { key: 'rx',      label: 'Rx',       icon: 'medical-outline' },
+  { key: 'lab',     label: 'Lab',      icon: 'flask-outline' },
 ];
 
-export default function SessionDetailScreen() {
+// ── Reports Tab ──────────────────────────────────────────────
+function ReportsTab({
+  sessionId,
+  reports,
+  onUpload,
+  onDelete,
+}: {
+  sessionId: string;
+  reports: MedicalReport[];
+  onUpload: () => void;
+  onDelete: (id: string) => void;
+}) {
+  const FILE_ICON: Record<MedicalReport['fileType'], keyof typeof Ionicons.glyphMap> = {
+    pdf:   'document-outline',
+    jpg:   'image-outline',
+    png:   'image-outline',
+    dicom: 'pulse-outline',
+  };
+
+  const CATEGORY_COLOR: Record<MedicalReport['category'], string> = {
+    BLOOD_TEST: C.primary,       // primary blue
+    IMAGING:    C.info,          // light blue
+    ECG:        C.sub,           // slate
+    PATHOLOGY:  C.sub,           // slate
+    OTHER:      C.muted,         // gray
+  };
+
+  function shortDate(iso: string) {
+    return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function sizeLabel(kb: number) {
+    return kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`;
+  }
+
+  return (
+    <View style={ts.tabPane}>
+      {/* Upload button — TODO: integrate file picker + upload API */}
+      <TouchableOpacity style={ts.uploadBtn} onPress={onUpload} activeOpacity={0.8}>
+        <Ionicons name="cloud-upload-outline" size={18} color={C.primary} />
+        <Text style={ts.uploadBtnText}>Upload Report</Text>
+      </TouchableOpacity>
+      <Text style={ts.uploadHint}>Accepted: PDF, JPG, PNG, DICOM</Text>
+
+      {reports.length === 0 ? (
+        <View style={ts.emptyPane}>
+          <Ionicons name="document-text-outline" size={36} color={C.border} />
+          <Text style={ts.emptyPaneText}>No reports uploaded yet</Text>
+        </View>
+      ) : (
+        reports.map((r) => (
+          <View key={r.id} style={ts.reportCard}>
+            <View style={[ts.reportIconWrap, { backgroundColor: CATEGORY_COLOR[r.category] + '18' }]}>
+              <Ionicons name={FILE_ICON[r.fileType]} size={22} color={CATEGORY_COLOR[r.category]} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={ts.reportName} numberOfLines={1}>{r.fileName}</Text>
+              <Text style={ts.reportMeta}>
+                {r.category.replace('_', ' ')} · {sizeLabel(r.fileSizeKB)} · {shortDate(r.uploadedAt)}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={ts.reportDelete}
+              onPress={() =>
+                Alert.alert(
+                  'Delete Report',
+                  `Remove "${r.fileName}"?`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete', style: 'destructive', onPress: () => onDelete(r.id) },
+                  ]
+                )
+              }
+            >
+              <Ionicons name="trash-outline" size={18} color={C.red} />
+            </TouchableOpacity>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
+// ── AI Chat Tab (patient mode) ────────────────────────────────
+function AIChatTab({
+  sessionId,
+  messages,
+  onSend,
+}: {
+  sessionId: string;
+  messages: AIChatMessage[];
+  onSend: (msg: string) => Promise<void>;
+}) {
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+
+  const handleSend = async () => {
+    const text = input.trim();
+    if (!text || busy) return;
+    setInput('');
+    setBusy(true);
+    try {
+      await onSend(text);
+    } finally {
+      setBusy(false);
+    }
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+  };
+
+  const suggestions = ['What does my LDL mean?', 'Explain my ECG result', 'What is Aspirin for?'];
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={140}
+    >
+      {/* Disclaimer banner */}
+      <View style={ts.disclaimer}>
+        <Ionicons name="information-circle-outline" size={14} color={C.info} />
+        <Text style={ts.disclaimerText}>
+          AI responses are for informational purposes only. Always follow your doctor's advice.
+        </Text>
+      </View>
+
+      {/* Messages */}
+      <ScrollView
+        ref={scrollRef}
+        style={ts.chatScroll}
+        contentContainerStyle={ts.chatScrollContent}
+        showsVerticalScrollIndicator={false}
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+      >
+        {messages.length === 0 && (
+          <View style={ts.chatEmpty}>
+            <Ionicons name="chatbubbles-outline" size={36} color={C.border} />
+            <Text style={ts.emptyPaneText}>Ask about your reports, medicines…</Text>
+            <View style={ts.suggestionRow}>
+              {suggestions.map((s) => (
+                <TouchableOpacity key={s} style={ts.suggestion} onPress={() => setInput(s)}>
+                  <Text style={ts.suggestionText}>{s}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
+        {messages.map((m) => (
+          <View key={m.id} style={[ts.bubble, m.role === 'user' ? ts.bubbleUser : ts.bubbleAI]}>
+            {m.role === 'assistant' && (
+              <View style={ts.bubbleAIHeader}>
+                <Ionicons name="sparkles" size={12} color={C.primary} />
+                <Text style={ts.bubbleAILabel}>MediVault AI</Text>
+              </View>
+            )}
+            <Text style={[ts.bubbleText, m.role === 'user' && ts.bubbleTextUser]}>
+              {m.content}
+            </Text>
+            <Text style={[ts.bubbleTime, m.role === 'user' && ts.bubbleTimeUser]}>
+              {new Date(m.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+            </Text>
+          </View>
+        ))}
+        {busy && (
+          <View style={[ts.bubble, ts.bubbleAI]}>
+            <ActivityIndicator size="small" color={C.primary} />
+            <Text style={[ts.bubbleText, { marginTop: 4 }]}>Thinking…</Text>
+          </View>
+        )}
+      </ScrollView>
+
+      {/* Input row */}
+      <View style={ts.chatInputRow}>
+        <TextInput
+          style={ts.chatInput}
+          placeholder="Ask about your reports, medicines…"
+          placeholderTextColor={C.muted}
+          value={input}
+          onChangeText={setInput}
+          multiline
+          maxLength={500}
+          editable={!busy}
+        />
+        <TouchableOpacity
+          style={[ts.sendBtn, (!input.trim() || busy) && ts.sendBtnDisabled]}
+          onPress={handleSend}
+          disabled={!input.trim() || busy}
+        >
+          <Ionicons name="send" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+// ── Rx Tab (read-only) ────────────────────────────────────────
+function RxTab({ prescriptions }: { prescriptions: Prescription[] }) {
+  if (prescriptions.length === 0) {
+    return (
+      <View style={ts.emptyPane}>
+        <Ionicons name="medical-outline" size={36} color={C.border} />
+        <Text style={ts.emptyPaneText}>No prescriptions issued yet</Text>
+        <Text style={ts.emptyPaneHint}>
+          Your doctor will issue a prescription once your session is reviewed.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={ts.tabPane}>
+      {prescriptions.map((rx) => (
+        <View key={rx.id} style={ts.rxCard}>
+          <View style={ts.rxHeader}>
+            <View style={ts.rxHeaderLeft}>
+              <Ionicons name="medical" size={16} color={C.primary} />
+              <Text style={ts.rxTitle}>Prescription</Text>
+            </View>
+            <Text style={ts.rxDate}>
+              {new Date(rx.issuedAt).toLocaleDateString('en-IN', {
+                day: '2-digit', month: 'short', year: 'numeric',
+              })}
+            </Text>
+          </View>
+          <Text style={ts.rxDoctor}>{rx.doctorName}</Text>
+
+          {rx.medicines.map((m, i) => (
+            <View key={m.id} style={[ts.medicineRow, i > 0 && ts.medicineRowBorder]}>
+              <View style={ts.medicineIndex}>
+                <Text style={ts.medicineIndexText}>{i + 1}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={ts.medicineName}>{m.name}</Text>
+                <Text style={ts.medicineDosage}>{m.dosage} · {m.frequency} · {m.duration}</Text>
+                <Text style={ts.medicineRoute}>Route: {m.route}</Text>
+                {m.instructions && (
+                  <Text style={ts.medicineInstructions}>⚠️ {m.instructions}</Text>
+                )}
+              </View>
+            </View>
+          ))}
+
+          {rx.notes && (
+            <View style={ts.rxNotes}>
+              <Text style={ts.rxNotesLabel}>Doctor's Notes</Text>
+              <Text style={ts.rxNotesText}>{rx.notes}</Text>
+            </View>
+          )}
+
+          {rx.followUpDate && (
+            <View style={ts.followUp}>
+              <Ionicons name="calendar-outline" size={14} color={C.info} />
+              <Text style={ts.followUpText}>
+                Follow-up:{' '}
+                {new Date(rx.followUpDate).toLocaleDateString('en-IN', {
+                  day: '2-digit', month: 'short', year: 'numeric',
+                })}
+              </Text>
+            </View>
+          )}
+
+          <View style={ts.rxDisclaimer}>
+            <Text style={ts.rxDisclaimerText}>
+              ⚠️ Read-only. Do not self-medicate. Consult your doctor for any changes.
+            </Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// ── Lab Tab (read-only) ───────────────────────────────────────
+const LAB_STATUS_CONFIG = {
+  ORDERED:          { label: 'Ordered',          bg: '#E0F2FE', text: '#0369A1' },
+  SAMPLE_COLLECTED: { label: 'Sample Collected',  bg: '#EFF6FF', text: '#1B4F8A' },
+  PROCESSING:       { label: 'Processing',        bg: '#EFF6FF', text: '#1B4F8A' },
+  COMPLETED:        { label: 'Completed',          bg: '#DCFCE7', text: '#15803D' },
+} as const;
+
+function LabTab({ labOrders }: { labOrders: LabOrder[] }) {
+  if (labOrders.length === 0) {
+    return (
+      <View style={ts.emptyPane}>
+        <Ionicons name="flask-outline" size={36} color={C.border} />
+        <Text style={ts.emptyPaneText}>No lab orders yet</Text>
+        <Text style={ts.emptyPaneHint}>
+          Lab orders placed by your doctor will appear here.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={ts.tabPane}>
+      {labOrders.map((order) => {
+        const sc = LAB_STATUS_CONFIG[order.status];
+        const isAbnormal =
+          order.result?.interpretation === 'ABNORMAL' ||
+          order.result?.interpretation === 'CRITICAL';
+        return (
+          <View key={order.id} style={[ts.labCard, isAbnormal && ts.labCardAbnormal]}>
+            <View style={ts.labCardTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={ts.labTestName}>{order.testName}</Text>
+                <Text style={ts.labDate}>
+                  Ordered:{' '}
+                  {new Date(order.orderedAt).toLocaleDateString('en-IN', {
+                    day: '2-digit', month: 'short', year: 'numeric',
+                  })}
+                </Text>
+              </View>
+              <View style={ts.labRightCol}>
+                <View style={[ts.labStatusBadge, { backgroundColor: sc.bg }]}>
+                  <Text style={[ts.labStatusText, { color: sc.text }]}>{sc.label}</Text>
+                </View>
+                <View
+                  style={[
+                    ts.priorityBadge,
+                    order.priority === 'STAT'   ? ts.priorityStat :
+                    order.priority === 'URGENT' ? ts.priorityUrgent : ts.priorityRoutine,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      ts.priorityText,
+                      order.priority === 'STAT'   ? { color: C.red } :
+                      order.priority === 'URGENT' ? { color: C.red } : { color: C.sub },
+                    ]}
+                  >
+                    {order.priority}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {order.result && (
+              <View style={[ts.labResult, isAbnormal && ts.labResultAbnormal]}>
+                <View style={ts.labResultRow}>
+                  <Text style={ts.labResultLabel}>Result</Text>
+                  <Text style={[ts.labResultValue, isAbnormal && { color: C.red }]}>
+                    {order.result.value}
+                  </Text>
+                </View>
+                <View style={ts.labResultRow}>
+                  <Text style={ts.labResultLabel}>Reference</Text>
+                  <Text style={ts.labResultRef}>{order.result.referenceRange}</Text>
+                </View>
+                <View
+                  style={[
+                    ts.interpretationBadge,
+                    { backgroundColor: isAbnormal ? C.redSoft : C.greenSoft },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: '700',
+                      color: isAbnormal ? C.red : C.green,
+                    }}
+                  >
+                    {order.result.interpretation}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            {isAbnormal && (
+              <View style={ts.abnormalNote}>
+                <Ionicons name="warning-outline" size={13} color={C.red} />
+                <Text style={ts.abnormalNoteText}>
+                  This result is outside normal range. Please discuss with your doctor.
+                </Text>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// ── Main Screen ──────────────────────────────────────────────
+export default function PatientSessionDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state } = useAuth();
-  const [activeTab, setActiveTab] = useState<TabType>('rx');
-
+  const userId = state.user?.id ?? '';
   const {
-    sessionDetail,
-    prescriptions,
-    labOrders,
-    reports,
-    loading,
-    error,
-    refetch,
+    getSession,
+    getSessionReports,
+    getSessionPrescriptions,
+    getSessionLabOrders,
+    patientChats,
     uploadReport,
     deleteReport,
-  } = useSessionData(id || '');
-
-  // Role-based access control
-  useEffect(() => {
-    if (!state.isLoading && state.user?.role !== 'patient') {
-      router.replace('/(auth)/login' as any);
-    }
-  }, [state.isLoading, state.user?.role, router]);
-
-  // Prevent rendering until auth check is complete
-  if (state.isLoading) {
-    return (
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
-        <StatusBar style="light" />
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3B82F6" />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  // Redirect non-patients
-  if (state.user?.role !== 'patient') {
-    return null;
-  }
+    removeSession,
+    sendPatientAiMessage,
+  } = useSession();
+  const [activeTab, setActiveTab] = useState<TabKey>('reports');
 
   if (!id) {
     return (
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
-        <StatusBar style="light" />
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>Invalid session ID</Text>
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+        <View style={styles.centrePane}>
+          <Text style={{ color: C.sub }}>Invalid session ID</Text>
         </View>
       </SafeAreaView>
     );
   }
 
-  const renderTabContent = () => {
-    switch (activeTab) {
-      case 'rx':
-        return <RxTab prescriptions={prescriptions} loading={loading} />;
-      case 'lab':
-        return <LabTab labOrders={labOrders} loading={loading} />;
-      case 'reports':
-        return (
-          <ReportsTab
-            reports={reports}
-            loading={loading}
-            onUpload={uploadReport}
-            onDelete={deleteReport}
-          />
-        );
-      case 'ai':
-        return <AIChatTab sessionId={id} />;
-      default:
-        return null;
-    }
-  };
+  const session      = getSession(id);
+  const reports      = getSessionReports(id);
+  const prescriptions = getSessionPrescriptions(id);
+  const labOrders    = getSessionLabOrders(id);
+  const aiMessages   = patientChats[id] ?? [];
 
-  if (error && !sessionDetail) {
+  if (!session) {
     return (
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
-        <StatusBar style="light" />
-        <View style={styles.header}>
-          <View style={styles.headerTop}>
-            <TouchableOpacity 
-              onPress={() => router.push('/(patient)/sessions' as any)} 
-              style={styles.backButton}
-            >
-              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        </View>
-        <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
-          <Text style={styles.errorText}>{error}</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={refetch}>
-            <Text style={styles.retryButtonText}>Retry</Text>
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+        <View style={styles.centrePane}>
+          <Ionicons name="alert-circle-outline" size={48} color={C.muted} />
+          <Text style={{ color: C.sub, marginTop: 12 }}>Session not found</Text>
+          <TouchableOpacity style={{ marginTop: 16 }} onPress={() => router.back()}>
+            <Text style={{ color: C.primary, fontWeight: '600' }}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
+  const cfg = SESSION_STATUS_CONFIG[session.status];
+
+  // Upload report — opens native file picker
+  const handleUpload = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/jpeg', 'image/png'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const file = result.assets[0];
+        const ext = (file.name.split('.').pop() ?? 'pdf').toLowerCase();
+        const fileType: MedicalReport['fileType'] =
+          ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : 'pdf';
+        const sizeKB = Math.round((file.size ?? 0) / 1024) || 100;
+        await uploadReport(id, file.name, fileType, sizeKB, 'OTHER', userId);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to upload file';
+      if (Platform.OS === 'web') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Upload Failed', msg);
+      }
+    }
+  };
+
+  // Delete session
+  const handleDeleteSession = async () => {
+    const doDelete = async () => {
+      await removeSession(id);
+      router.replace('/(patient)/sessions' as any);
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Delete this session? This cannot be undone.')) {
+        await doDelete();
+      }
+      return;
+    }
+    Alert.alert(
+      'Delete Session',
+      'Are you sure you want to delete this session? This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doDelete },
+      ]
+    );
+  };
+
   return (
-    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: '#000000' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.primary }}>
       <StatusBar style="light" />
-      <View style={styles.container}>
-        {/* Header */}
+      <View style={{ flex: 1, backgroundColor: C.bg }}>
+
+        {/* ── Header ── */}
         <View style={styles.header}>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            stickyHeaderIndices={[2]}
-            contentContainerStyle={styles.scrollContent}
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => router.push('/(patient)/sessions' as any)}
           >
-          {/* Back Button & Doctor Info */}
-          <View style={styles.headerTop}>
-            <TouchableOpacity 
-              onPress={() => router.push('/(patient)/sessions' as any)} 
-              style={styles.backButton}
-            >
-              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-            </TouchableOpacity>
-
-            {loading && !sessionDetail ? (
-              <View style={styles.skeletonHeader}>
-                <View style={styles.skeletonAvatar} />
-                <View>
-                  <View style={styles.skeletonTitle} />
-                  <View style={styles.skeletonSubtitle} />
-                </View>
-              </View>
-            ) : sessionDetail ? (
-              <View style={styles.doctorInfo}>
-                <View style={styles.doctorAvatar}>
-                  <Text style={styles.avatarText}>{sessionDetail.doctorInitials}</Text>
-                </View>
-                <View style={styles.doctorDetails}>
-                  <View style={styles.doctorTitleRow}>
-                    <Text style={styles.doctorName}>{sessionDetail.doctorName}</Text>
-                    <View
-                      style={[
-                        styles.statusBadge,
-                        sessionDetail.status === 'ACTIVE'
-                          ? styles.statusBadgeActive
-                          : styles.statusBadgeDischarged,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.statusBadgeText,
-                          sessionDetail.status === 'ACTIVE'
-                            ? styles.statusTextActive
-                            : styles.statusTextDischarged,
-                        ]}
-                      >
-                        {sessionDetail.status}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={styles.specialty}>{sessionDetail.specialty}</Text>
-                </View>
-              </View>
-            ) : null}
+            <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={styles.headerDoctorRow}>
+            <View style={styles.doctorAvatar}>
+              <Text style={styles.doctorAvatarText}>{session.doctorInitials}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.doctorName}>{session.doctorName}</Text>
+              <Text style={styles.doctorSpecialty}>{session.doctorSpecialty}</Text>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: cfg.bgColor }]}>
+              <Text style={[styles.statusBadgeText, { color: cfg.textColor }]}>{cfg.label}</Text>
+            </View>
           </View>
+          {/* Delete session */}
+          <TouchableOpacity style={styles.deleteSessionBtn} onPress={handleDeleteSession}>
+            <Ionicons name="trash-outline" size={20} color="rgba(255,255,255,0.75)" />
+          </TouchableOpacity>
+        </View>
 
-          {/* Chief Complaint */}
-          {sessionDetail && (
-            <Text style={styles.chiefComplaint}>{sessionDetail.chiefComplaint}</Text>
-          )}
+        {/* Chief complaint strip */}
+        <View style={styles.complaintStrip}>
+          <Text style={styles.complaintText} numberOfLines={2}>{session.chiefComplaint}</Text>
+          <Text style={styles.mrnText}>{session.patientMRN}</Text>
+        </View>
 
-          {/* Tab Bar */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.tabBarContainer}
-            contentContainerStyle={styles.tabBarContent}
-          >
-            {TABS.map((tab) => (
+        {/* ── Tab bar ── */}
+        <View style={styles.tabBar}>
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.key;
+            const badge =
+              tab.key === 'reports' ? reports.length :
+              tab.key === 'rx'      ? prescriptions.length :
+              tab.key === 'lab'     ? labOrders.length : 0;
+            return (
               <TouchableOpacity
                 key={tab.key}
-                style={[styles.tab, activeTab === tab.key && styles.tabActive]}
+                style={[styles.tab, isActive && styles.tabActive]}
                 onPress={() => setActiveTab(tab.key)}
               >
-                <Ionicons
-                  name={tab.icon}
-                  size={20}
-                  color={activeTab === tab.key ? '#3B82F6' : '#64748B'}
-                />
-                <Text
-                  style={[styles.tabText, activeTab === tab.key && styles.tabTextActive]}
-                >
+                <Ionicons name={tab.icon} size={18} color={isActive ? C.primary : C.muted} />
+                <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
                   {tab.label}
                 </Text>
+                {badge > 0 && (
+                  <View style={[styles.tabBadge, isActive && styles.tabBadgeActive]}>
+                    <Text style={[styles.tabBadgeText, isActive && styles.tabBadgeTextActive]}>
+                      {badge}
+                    </Text>
+                  </View>
+                )}
+                {isActive && <View style={styles.tabUnderline} />}
               </TouchableOpacity>
-            ))}
-          </ScrollView>
+            );
+          })}
+        </View>
 
-          {/* Tab Content */}
-          <View style={styles.tabContent}>{renderTabContent()}</View>
-        </ScrollView>
+        {/* ── Tab content ── */}
+        <View style={{ flex: 1 }}>
+          {activeTab === 'reports' && (
+            <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+              <ReportsTab
+                sessionId={id}
+                reports={reports}
+                onUpload={handleUpload}
+                onDelete={(rid) => deleteReport(rid)}
+              />
+            </ScrollView>
+          )}
+          {activeTab === 'ai' && (
+            <AIChatTab
+              sessionId={id}
+              messages={aiMessages}
+              onSend={(msg) => sendPatientAiMessage(id, msg)}
+            />
+          )}
+          {activeTab === 'rx' && (
+            <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+              <RxTab prescriptions={prescriptions} />
+            </ScrollView>
+          )}
+          {activeTab === 'lab' && (
+            <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+              <LabTab labOrders={labOrders} />
+            </ScrollView>
+          )}
+        </View>
       </View>
-    </View>
     </SafeAreaView>
   );
 }
 
+// ── Screen-level styles ────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  scrollContent: {
-    paddingBottom: 16,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  errorText: {
-    fontSize: 16,
-    color: '#64748B',
-    textAlign: 'center',
-    marginTop: 16,
-    marginBottom: 24,
-  },
-  retryButton: {
-    backgroundColor: '#3B82F6',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  retryButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
+  centrePane: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
-    flex: 1,
-  },
-  headerTop: {
+    backgroundColor: C.primary,
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 8,
     paddingBottom: 16,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    marginBottom: 12,
-  },
-  doctorInfo: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: 10,
   },
+  backBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
+  deleteSessionBtn: { width: 36, height: 36, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
+  headerDoctorRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   doctorAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#F97316',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.25)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
   },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  doctorDetails: {
-    flex: 1,
-  },
-  doctorTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  doctorName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginRight: 8,
-  },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  statusBadgeActive: {
-    backgroundColor: '#DBEAFE',
-  },
-  statusBadgeDischarged: {
-    backgroundColor: '#F1F5F9',
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-  },
-  statusTextActive: {
-    color: '#2563EB',
-  },
-  statusTextDischarged: {
-    color: '#64748B',
-  },
-  specialty: {
-    fontSize: 14,
-    color: '#64748B',
-  },
-  chiefComplaint: {
-    fontSize: 14,
-    color: '#3B82F6',
-    lineHeight: 20,
+  doctorAvatarText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
+  doctorName:       { fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginBottom: 2 },
+  doctorSpecialty:  { fontSize: 12, color: 'rgba(255,255,255,0.8)' },
+  statusBadge:      { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  statusBadgeText:  { fontSize: 10, fontWeight: '700', letterSpacing: 0.3 },
+  complaintStrip: {
+    backgroundColor: C.primarySoft,
     paddingHorizontal: 16,
-    paddingBottom: 16,
-  },
-  tabBarContainer: {
-    backgroundColor: '#FFFFFF',
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: C.border,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  tabBarContent: {
-    paddingHorizontal: 4,
+  complaintText: { flex: 1, fontSize: 12, color: C.primary, lineHeight: 16, fontWeight: '500' },
+  mrnText:       { fontSize: 11, color: C.muted, marginLeft: 8 },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: C.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
   },
   tab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    gap: 6,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    minWidth: 100,
-  },
-  tabActive: {
-    borderBottomColor: '#3B82F6',
-  },
-  tabText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#64748B',
-  },
-  tabTextActive: {
-    color: '#3B82F6',
-    fontWeight: '600',
-  },
-  tabContent: {
     flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    position: 'relative',
+    gap: 3,
   },
-  skeletonHeader: {
+  tabActive:         {},
+  tabLabel:          { fontSize: 11, fontWeight: '500', color: C.muted },
+  tabLabelActive:    { color: C.primary, fontWeight: '700' },
+  tabBadge: {
+    position: 'absolute',
+    top: 6,
+    right: '22%',
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: C.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+  },
+  tabBadgeActive:     { backgroundColor: C.primarySoft },
+  tabBadgeText:       { fontSize: 9, fontWeight: '700', color: C.sub },
+  tabBadgeTextActive: { color: C.primary },
+  tabUnderline: {
+    position: 'absolute',
+    bottom: 0,
+    left: 8,
+    right: 8,
+    height: 2,
+    backgroundColor: C.primary,
+    borderRadius: 2,
+  },
+});
+
+// ── Tab-shared styles ─────────────────────────────────────────
+const ts = StyleSheet.create({
+  tabPane:      { padding: 16, gap: 12 },
+  emptyPane:    { alignItems: 'center', paddingTop: 48, paddingHorizontal: 32 },
+  emptyPaneText:{ fontSize: 14, fontWeight: '600', color: C.sub, marginTop: 12 },
+  emptyPaneHint:{ fontSize: 12, color: C.muted, textAlign: 'center', lineHeight: 16, marginTop: 6 },
+
+  /* Reports */
+  uploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: C.primary,
+    borderRadius: 10,
+    paddingVertical: 12,
+    justifyContent: 'center',
+    backgroundColor: C.primarySoft,
   },
-  skeletonAvatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#E2E8F0',
-    marginRight: 12,
+  uploadBtnText: { fontSize: 14, fontWeight: '600', color: C.primary },
+  uploadHint:    { fontSize: 11, color: C.muted, textAlign: 'center', marginTop: 4, marginBottom: 4 },
+  reportCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  skeletonTitle: {
-    width: 150,
-    height: 20,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 4,
-    marginBottom: 8,
+  reportIconWrap: { width: 44, height: 44, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  reportName:     { fontSize: 13, fontWeight: '600', color: C.text, marginBottom: 3 },
+  reportMeta:     { fontSize: 11, color: C.muted },
+  reportDelete:   { width: 32, height: 32, justifyContent: 'center', alignItems: 'center' },
+
+  /* AI Chat */
+  disclaimer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: C.infoSoft,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
   },
-  skeletonSubtitle: {
-    width: 100,
-    height: 16,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 4,
+  disclaimerText:    { flex: 1, fontSize: 11, color: C.info, lineHeight: 15 },
+  chatScroll:        { flex: 1, backgroundColor: C.bg },
+  chatScrollContent: { padding: 14, gap: 10 },
+  chatEmpty:         { alignItems: 'center', paddingTop: 32, gap: 8 },
+  suggestionRow:     { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 8 },
+  suggestion: {
+    backgroundColor: C.surface,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: C.border,
   },
+  suggestionText:  { fontSize: 12, color: C.primary },
+  bubble: {
+    maxWidth: '85%',
+    borderRadius: 14,
+    padding: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  bubbleUser:     { alignSelf: 'flex-end', backgroundColor: C.primary, borderBottomRightRadius: 4 },
+  bubbleAI:       { alignSelf: 'flex-start', backgroundColor: '#FFFFFF', borderBottomLeftRadius: 4 },
+  bubbleAIHeader: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
+  bubbleAILabel:  { fontSize: 10, fontWeight: '700', color: C.primary, letterSpacing: 0.3 },
+  bubbleText:     { fontSize: 13, color: C.text, lineHeight: 18 },
+  bubbleTextUser: { color: '#FFFFFF' },
+  bubbleTime:     { fontSize: 10, color: C.muted, marginTop: 4 },
+  bubbleTimeUser: { color: 'rgba(255,255,255,0.6)', textAlign: 'right' },
+  chatInputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    padding: 12,
+    gap: 8,
+    backgroundColor: C.surface,
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+  },
+  chatInput: {
+    flex: 1,
+    backgroundColor: C.divider,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: C.text,
+    maxHeight: 100,
+  },
+  sendBtn:         { width: 40, height: 40, borderRadius: 20, backgroundColor: C.primary, justifyContent: 'center', alignItems: 'center' },
+  sendBtnDisabled: { opacity: 0.4 },
+
+  /* Rx */
+  rxCard:           { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 16, borderWidth: 1, borderColor: C.border },
+  rxHeader:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  rxHeaderLeft:     { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rxTitle:          { fontSize: 14, fontWeight: '700', color: C.primary },
+  rxDate:           { fontSize: 12, color: C.muted },
+  rxDoctor:         { fontSize: 13, color: C.sub, marginBottom: 12, fontStyle: 'italic' },
+  medicineRow:      { paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  medicineRowBorder:{ borderTopWidth: 1, borderTopColor: C.divider },
+  medicineIndex: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: C.primarySoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  medicineIndexText:    { fontSize: 11, fontWeight: '700', color: C.primary },
+  medicineName:         { fontSize: 14, fontWeight: '700', color: C.text, marginBottom: 2 },
+  medicineDosage:       { fontSize: 12, color: C.sub, marginBottom: 1 },
+  medicineRoute:        { fontSize: 11, color: C.muted },
+  medicineInstructions: { fontSize: 11, color: C.info, marginTop: 2 },
+  rxNotes:     { backgroundColor: C.divider, borderRadius: 8, padding: 10, marginTop: 10 },
+  rxNotesLabel:{ fontSize: 11, fontWeight: '700', color: C.sub, marginBottom: 4 },
+  rxNotesText: { fontSize: 13, color: C.text, lineHeight: 18 },
+  followUp: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    backgroundColor: C.infoSoft,
+    padding: 8,
+    borderRadius: 8,
+  },
+  followUpText:    { fontSize: 12, color: C.info, fontWeight: '500' },
+  rxDisclaimer:    { marginTop: 12, padding: 10, backgroundColor: C.infoSoft, borderRadius: 8 },
+  rxDisclaimerText:{ fontSize: 11, color: C.info, lineHeight: 15 },
+
+  /* Lab */
+  labCard:        { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: C.border },
+  labCardAbnormal:{ borderColor: '#FCA5A5' },
+  labCardTop:     { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
+  labRightCol:    { alignItems: 'flex-end', gap: 4 },
+  labTestName:    { fontSize: 14, fontWeight: '700', color: C.text, marginBottom: 3 },
+  labDate:        { fontSize: 11, color: C.muted },
+  labStatusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  labStatusText:  { fontSize: 10, fontWeight: '700' },
+  priorityBadge:  { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  priorityStat:   { backgroundColor: C.redSoft },
+  priorityUrgent: { backgroundColor: C.redSoft },
+  priorityRoutine:{ backgroundColor: C.divider },
+  priorityText:   { fontSize: 10, fontWeight: '700' },
+  labResult:          { backgroundColor: C.divider, borderRadius: 8, padding: 10, gap: 6 },
+  labResultAbnormal:  { backgroundColor: C.redSoft },
+  labResultRow:       { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  labResultLabel:     { fontSize: 11, color: C.sub, fontWeight: '600' },
+  labResultValue:     { fontSize: 13, fontWeight: '700', color: C.text },
+  labResultRef:       { fontSize: 12, color: C.muted },
+  interpretationBadge:{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, marginTop: 4 },
+  abnormalNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    marginTop: 8,
+    backgroundColor: C.redSoft,
+    padding: 8,
+    borderRadius: 8,
+  },
+  abnormalNoteText:{ flex: 1, fontSize: 11, color: C.red, lineHeight: 15 },
 });

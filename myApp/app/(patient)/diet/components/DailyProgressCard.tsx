@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { DailyProgress } from '@/types/diet';
 
 interface DailyProgressCardProps {
@@ -41,28 +40,25 @@ export const DailyProgressCard = React.memo<DailyProgressCardProps>(
 
         <View style={styles.progressBarContainer}>
           <View style={styles.progressBarBackground}>
-            <LinearGradient
-              colors={['#3B82F6', '#06B6D4']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={[styles.progressBarFill, { width: `${progressPercentage}%` }]}
+            <View
+              style={[styles.progressBarFill, { width: `${progressPercentage}%` as any }]}
             />
           </View>
         </View>
 
         <View style={styles.macrosRow}>
           <View style={styles.macroItem}>
-            <Ionicons name="flame" size={20} color="#EF4444" />
+            <Ionicons name="flame" size={20} color="#94A3B8" />
             <Text style={styles.macroValue}>{progress.macros.protein}g</Text>
             <Text style={styles.macroLabel}>Protein</Text>
           </View>
           <View style={styles.macroItem}>
-            <Ionicons name="nutrition" size={20} color="#F59E0B" />
+            <Ionicons name="nutrition" size={20} color="#94A3B8" />
             <Text style={styles.macroValue}>{progress.macros.carbs}g</Text>
             <Text style={styles.macroLabel}>Carbs</Text>
           </View>
           <View style={styles.macroItem}>
-            <Ionicons name="water" size={20} color="#3B82F6" />
+            <Ionicons name="water" size={20} color="#94A3B8" />
             <Text style={styles.macroValue}>{progress.macros.fat}g</Text>
             <Text style={styles.macroLabel}>Fat</Text>
           </View>
@@ -94,12 +90,12 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '600',
     color: '#1E293B',
   },
   calorieText: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '500',
     color: '#64748B',
   },
@@ -115,6 +111,7 @@ const styles = StyleSheet.create({
   progressBarFill: {
     height: '100%',
     borderRadius: 5,
+    backgroundColor: '#1B4F8A',
   },
   macrosRow: {
     flexDirection: 'row',
@@ -125,7 +122,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   macroValue: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
     color: '#1E293B',
     marginTop: 4,

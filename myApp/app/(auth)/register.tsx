@@ -439,7 +439,7 @@ export default function RegisterScreen() {
       {/* Error Message */}
       {error ? (
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle" size={16} color="#EF4444" />
+          <Ionicons name="alert-circle" size={16} color="#B91C1C" />
           <Text style={styles.errorText}>{error}</Text>
         </View>
       ) : null}
@@ -501,7 +501,7 @@ export default function RegisterScreen() {
       {/* Error Message */}
       {error ? (
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle" size={16} color="#EF4444" />
+          <Ionicons name="alert-circle" size={16} color="#B91C1C" />
           <Text style={styles.errorText}>{error}</Text>
         </View>
       ) : null}
@@ -604,7 +604,7 @@ export default function RegisterScreen() {
       {/* Error Message */}
       {error ? (
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle" size={16} color="#EF4444" />
+          <Ionicons name="alert-circle" size={16} color="#B91C1C" />
           <Text style={styles.errorText}>{error}</Text>
         </View>
       ) : null}
@@ -647,7 +647,7 @@ export default function RegisterScreen() {
               <Ionicons name="arrow-back" size={24} color="#374151" />
             </TouchableOpacity>
             <View style={styles.headerContent}>
-              <Ionicons name="shield-checkmark-outline" size={24} color="#3B82F6" />
+              <Ionicons name="shield-checkmark-outline" size={24} color="#1B4F8A" />
               <Text style={styles.headerTitle}>Register</Text>
             </View>
           </View>
@@ -676,7 +676,7 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
   },
   scrollContent: {
     flexGrow: 1,
@@ -735,7 +735,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stepCircleActive: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
   },
   stepText: {
     fontSize: 16,
@@ -752,7 +752,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
   },
   stepLineActive: {
-    backgroundColor: '#10B981',
+    backgroundColor: '#15803D',
   },
   rowContainer: {
     flexDirection: 'row',
@@ -892,7 +892,7 @@ const styles = StyleSheet.create({
   },
   resendText: {
     fontSize: 14,
-    color: '#3B82F6',
+    color: '#1B4F8A',
     fontWeight: '600',
   },
   mpinInputContainer: {
@@ -929,13 +929,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5E7EB',
   },
   dotFilled: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
   },
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 16,
@@ -943,25 +943,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   errorText: {
-    color: '#DC2626',
+    color: '#B91C1C',
     fontSize: 13,
     fontWeight: '500',
     flex: 1,
   },
   primaryButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
     borderRadius: 12,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,
-    shadowColor: '#3B82F6',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
   primaryButtonDisabled: {
     opacity: 0.6,
@@ -982,7 +974,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   loginLink: {
-    color: '#3B82F6',
+    color: '#1B4F8A',
     fontSize: 14,
     fontWeight: '600',
   },

@@ -71,15 +71,16 @@ export const usePatients = (): UsePatientsReturn => {
   }, []);
 
   const getAvatarColor = useCallback((name: string): string => {
+    // Clinical palette — primary blue + slate shades only (no neons, no rainbow)
     const colors = [
-      '#3B82F6', // blue
-      '#10B981', // green
-      '#F59E0B', // amber
-      '#EF4444', // red
-      '#8B5CF6', // purple
-      '#06B6D4', // cyan
-      '#EC4899', // pink
-      '#F97316', // orange
+      '#1B4F8A', // primary blue
+      '#374151', // slate-700
+      '#1E40AF', // blue-800
+      '#0369A1', // sky-700
+      '#334155', // slate-700
+      '#334155', // slate-700
+      '#475569', // slate-600
+      '#0F172A', // slate-900
     ];
 
     let hash = 0;

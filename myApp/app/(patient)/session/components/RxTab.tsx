@@ -53,7 +53,7 @@ export const RxTab = React.memo<RxTabProps>(({ prescriptions, loading }) => {
               style={styles.pdfButton}
               onPress={() => handleDownloadPDF(prescription.id)}
             >
-              <Ionicons name="download-outline" size={20} color="#3B82F6" />
+              <Ionicons name="download-outline" size={20} color="#1B4F8A" />
               <Text style={styles.pdfButtonText}>PDF</Text>
             </TouchableOpacity>
           </View>
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
   pdfButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#3B82F6',
+    color: '#1B4F8A',
   },
   medicineCard: {
     backgroundColor: '#FFFFFF',

@@ -21,9 +21,9 @@ interface ReportsTabProps {
 }
 
 const FILE_ICON_CONFIG = {
-  pdf: { name: 'document-text' as const, color: '#3B82F6' },
-  jpg: { name: 'image' as const, color: '#10B981' },
-  png: { name: 'image' as const, color: '#10B981' },
+  pdf: { name: 'document-text' as const, color: '#1B4F8A' },
+  jpg: { name: 'image' as const, color: '#15803D' },
+  png: { name: 'image' as const, color: '#15803D' },
 };
 
 export const ReportsTab = React.memo<ReportsTabProps>(
@@ -163,7 +163,7 @@ export const ReportsTab = React.memo<ReportsTabProps>(
     if (loading) {
       return (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color="#1B4F8A" />
         </View>
       );
     }
@@ -176,10 +176,10 @@ export const ReportsTab = React.memo<ReportsTabProps>(
           disabled={uploading}
         >
           {uploading ? (
-            <ActivityIndicator size="large" color="#3B82F6" />
+            <ActivityIndicator size="large" color="#1B4F8A" />
           ) : (
             <>
-              <Ionicons name="cloud-upload-outline" size={48} color="#3B82F6" />
+              <Ionicons name="cloud-upload-outline" size={48} color="#1B4F8A" />
               <Text style={styles.uploadTitle}>Upload Medical Reports</Text>
               <Text style={styles.uploadSubtitle}>
                 Drag & drop or tap to browse · PDF, JPG, PNG

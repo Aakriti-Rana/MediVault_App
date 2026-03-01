@@ -7,6 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { SessionProvider } from '@/context/SessionContext';
+import { RemindersProvider } from '@/context/RemindersContext';
 
 export const unstable_settings = {
   anchor: '(tabs)',
@@ -68,7 +70,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <StatusBar style="light" backgroundColor="#000000" />
       <AuthProvider>
-        <RootLayoutNav />
+        <SessionProvider>
+          <RemindersProvider>
+            <RootLayoutNav />
+          </RemindersProvider>
+        </SessionProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

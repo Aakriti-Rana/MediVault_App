@@ -232,8 +232,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   checkboxChecked: {
-    backgroundColor: '#2563EB',
-    borderColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
+    borderColor: '#1B4F8A',
   },
   testName: {
     fontSize: 15,
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   priorityButtonActive: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
   },
   priorityButtonText: {
     fontSize: 14,
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#F1F5F9',
   },
   orderButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: 'center',

@@ -15,7 +15,7 @@ export default function PatientLayout() {
         <Tabs
             screenOptions={{
                 headerShown: false,
-                tabBarActiveTintColor: '#2563EB',
+                tabBarActiveTintColor: '#1B4F8A',
                 tabBarInactiveTintColor: '#94A3B8',
                 tabBarStyle: {
                     backgroundColor: '#FFFFFF',
@@ -154,6 +154,18 @@ export default function PatientLayout() {
             />
             <Tabs.Screen
                 name="diet/components/AddMealModal"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="reports"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/components/NewSessionModal"
                 options={{
                     href: null,
                 }}

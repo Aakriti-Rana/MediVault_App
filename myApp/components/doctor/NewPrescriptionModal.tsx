@@ -125,7 +125,7 @@ export default function NewPrescriptionModal({
                     style={styles.removeButton}
                     onPress={() => handleRemoveMedicine(index)}
                   >
-                    <Ionicons name="close-circle" size={24} color="#EF4444" />
+                    <Ionicons name="close-circle" size={24} color="#B91C1C" />
                   </TouchableOpacity>
                 )}
 
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   inputFocused: {
-    borderColor: '#2563EB',
+    borderColor: '#1B4F8A',
   },
   inputRow: {
     flexDirection: 'row',
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#F1F5F9',
   },
   saveButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingVertical: 14,
     borderRadius: 10,
     alignItems: 'center',

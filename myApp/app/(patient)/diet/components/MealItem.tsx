@@ -73,14 +73,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   checkboxChecked: {
-    backgroundColor: '#3B82F6',
-    borderColor: '#3B82F6',
+    backgroundColor: '#15803D',
+    borderColor: '#15803D',
   },
   content: {
     flex: 1,
   },
   mealName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '500',
     color: '#1E293B',
     marginBottom: 4,

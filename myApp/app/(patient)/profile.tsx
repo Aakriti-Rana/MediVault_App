@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -38,7 +39,7 @@ export default function ProfileScreen() {
       <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
         <StatusBar style="dark" />
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color="#1B4F8A" />
         </View>
       </SafeAreaView>
     );
@@ -49,7 +50,13 @@ export default function ProfileScreen() {
     return null;
   }
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    if (Platform.OS === 'web') {
+      if (!window.confirm('Are you sure you want to logout?')) return;
+      await logout();
+      router.replace('/(auth)/login' as any);
+      return;
+    }
     Alert.alert(
       'Logout',
       'Are you sure you want to logout?',
@@ -85,7 +92,7 @@ export default function ProfileScreen() {
       <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
         <StatusBar style="dark" />
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle-outline" size={64} color="#EF4444" />
+          <Ionicons name="alert-circle-outline" size={64} color="#B91C1C" />
           <Text style={styles.errorText}>{error}</Text>
           <TouchableOpacity style={styles.retryButton} onPress={refetch}>
             <Text style={styles.retryButtonText}>Retry</Text>
@@ -179,7 +186,7 @@ export default function ProfileScreen() {
               </View>
               <View style={styles.detailRow}>
                 <View style={styles.detailLeft}>
-                  <Ionicons name="water" size={20} color="#EF4444" />
+                  <Ionicons name="water" size={20} color="#B91C1C" />
                   <Text style={styles.detailLabel}>Blood Group</Text>
                 </View>
                 <Text style={styles.detailValue}>{profile.bloodGroup}</Text>
@@ -238,7 +245,7 @@ export default function ProfileScreen() {
             {/* Emergency Contact */}
             <InfoCard title="EMERGENCY CONTACT">
               <View style={styles.emergencyRow}>
-                <Ionicons name="shield-checkmark" size={24} color="#F59E0B" />
+                <Ionicons name="shield-checkmark" size={24} color="#1B4F8A" />
                 <View style={styles.emergencyInfo}>
                   <Text style={styles.emergencyName}>{profile.emergencyContactName}</Text>
                   <Text style={styles.emergencyPhone}>{profile.emergencyContactPhone}</Text>
@@ -248,7 +255,7 @@ export default function ProfileScreen() {
 
             {/* Logout Button */}
             <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-              <Ionicons name="log-out-outline" size={20} color="#EF4444" />
+              <Ionicons name="log-out-outline" size={20} color="#B91C1C" />
               <Text style={styles.logoutText}>Logout</Text>
             </TouchableOpacity>
           </>
@@ -299,7 +306,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   retryButton: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
@@ -358,32 +365,32 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   bmiBadgeNormal: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: '#DCFCE7',
   },
   bmiBadgeUnderweight: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: '#E0F2FE',
   },
   bmiBadgeOverweight: {
-    backgroundColor: '#FFEDD5',
+    backgroundColor: '#FEF2F2',
   },
   bmiBadgeObese: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
   },
   bmiCategory: {
     fontSize: 12,
     fontWeight: '600',
   },
   bmiCategoryNormal: {
-    color: '#065F46',
+    color: '#15803D',
   },
   bmiCategoryUnderweight: {
-    color: '#92400E',
+    color: '#0369A1',
   },
   bmiCategoryOverweight: {
-    color: '#9A3412',
+    color: '#B91C1C',
   },
   bmiCategoryObese: {
-    color: '#991B1B',
+    color: '#B91C1C',
   },
   allergenLabel: {
     fontSize: 14,
@@ -396,7 +403,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   allergenTag: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -404,7 +411,7 @@ const styles = StyleSheet.create({
   allergenTagText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#DC2626',
+    color: '#B91C1C',
   },
   noAllergens: {
     fontSize: 14,
@@ -449,11 +456,11 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FEE2E2',
+    borderColor: '#FECACA',
   },
   logoutText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#EF4444',
+    color: '#B91C1C',
   },
 });

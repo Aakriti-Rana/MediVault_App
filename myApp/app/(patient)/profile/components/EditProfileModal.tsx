@@ -13,7 +13,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   PatientProfile,
   UpdateProfilePayload,
@@ -306,7 +305,7 @@ export const EditProfileModal = React.memo<EditProfileModalProps>(
                   <View key={allergen} style={styles.allergenTag}>
                     <Text style={styles.allergenTagText}>{allergen}</Text>
                     <TouchableOpacity onPress={() => handleRemoveAllergen(allergen)}>
-                      <Ionicons name="close-circle" size={18} color="#DC2626" />
+                      <Ionicons name="close-circle" size={18} color="#B91C1C" />
                     </TouchableOpacity>
                   </View>
                 ))}
@@ -351,18 +350,13 @@ export const EditProfileModal = React.memo<EditProfileModalProps>(
                 onPress={handleSubmit}
                 disabled={submitting}
               >
-                <LinearGradient
-                  colors={['#3B82F6', '#2563EB']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.saveButtonGradient}
-                >
+                <View style={styles.saveButtonGradient}>
                   {submitting ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <Text style={styles.saveButtonText}>Save Changes</Text>
                   )}
-                </LinearGradient>
+                </View>
               </TouchableOpacity>
             </View>
           </View>
@@ -444,8 +438,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   pillActive: {
-    backgroundColor: '#3B82F6',
-    borderColor: '#3B82F6',
+    backgroundColor: '#1B4F8A',
+    borderColor: '#1B4F8A',
   },
   pillText: {
     fontSize: 13,
@@ -467,7 +461,7 @@ const styles = StyleSheet.create({
   allergenTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEE2E2',
+    backgroundColor: '#FEF2F2',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -476,7 +470,7 @@ const styles = StyleSheet.create({
   allergenTagText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#DC2626',
+    color: '#B91C1C',
   },
   footer: {
     padding: 20,
@@ -486,6 +480,7 @@ const styles = StyleSheet.create({
   saveButton: {
     borderRadius: 12,
     overflow: 'hidden',
+    backgroundColor: '#1B4F8A',
   },
   saveButtonDisabled: {
     opacity: 0.6,

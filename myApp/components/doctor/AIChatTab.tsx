@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   doctorBubble: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     borderBottomRightRadius: 4,
   },
   aiBubble: {
@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     maxHeight: 76,
   },
   sendButton: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#1B4F8A',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 8,

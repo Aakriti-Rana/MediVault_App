@@ -16,7 +16,7 @@ import {
   DoctorProfile,
   UpdateDoctorProfilePayload,
 } from '@/types/doctor';
-import * as SecureStore from 'expo-secure-store';
+import { getToken } from './tokenStorage';
 
 // Demo data for demo mode
 const DUMMY_DASHBOARD: DoctorDashboard = {
@@ -350,6 +350,119 @@ const DUMMY_SCHEDULE: Record<string, ScheduleAppointment[]> = {
       status: 'CONFIRMED',
     },
   ],
+  // Current week (Mar 1–7, 2026)
+  '2026-03-01': [
+    {
+      id: 'apt-sun-1',
+      patientId: 'patient-2',
+      patientName: 'Amit Singh',
+      patientInitials: 'AS',
+      time: '10:00',
+      reason: 'Post-discharge review',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'apt-sun-2',
+      patientId: 'patient-3',
+      patientName: 'Meera Joshi',
+      patientInitials: 'MJ',
+      time: '11:30',
+      reason: 'Medication adjustment',
+      status: 'PENDING',
+    },
+  ],
+  '2026-03-02': [
+    {
+      id: 'apt-mon2-1',
+      patientId: 'patient-4',
+      patientName: 'Ravi Kumar',
+      patientInitials: 'RK',
+      time: '09:00',
+      reason: 'Chest pain follow-up',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'apt-mon2-2',
+      patientId: 'patient-5',
+      patientName: 'Sunita Devi',
+      patientInitials: 'SD',
+      time: '10:30',
+      reason: 'Routine checkup',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'apt-mon2-3',
+      patientId: 'patient-6',
+      patientName: 'Anjali Verma',
+      patientInitials: 'AV',
+      time: '14:00',
+      reason: 'Lab results review',
+      status: 'CONFIRMED',
+    },
+  ],
+  '2026-03-03': [
+    {
+      id: 'apt-tue2-1',
+      patientId: 'patient-7',
+      patientName: 'Deepak Rao',
+      patientInitials: 'DR',
+      time: '08:30',
+      reason: 'Annual physical',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'apt-tue2-2',
+      patientId: 'patient-1',
+      patientName: 'Priya Sharma',
+      patientInitials: 'PS',
+      time: '11:00',
+      reason: 'ECG review',
+      status: 'PENDING',
+    },
+  ],
+  '2026-03-04': [
+    {
+      id: 'apt-wed2-1',
+      patientId: 'patient-8',
+      patientName: 'Vikram Desai',
+      patientInitials: 'VD',
+      time: '09:30',
+      reason: 'Joint pain consultation',
+      status: 'CONFIRMED',
+    },
+  ],
+  '2026-03-05': [],
+  '2026-03-06': [
+    {
+      id: 'apt-fri2-1',
+      patientId: 'patient-9',
+      patientName: 'Kavita Nair',
+      patientInitials: 'KN',
+      time: '10:00',
+      reason: 'General checkup',
+      status: 'CONFIRMED',
+    },
+    {
+      id: 'apt-fri2-2',
+      patientId: 'patient-10',
+      patientName: 'Rohit Gupta',
+      patientInitials: 'RG',
+      time: '13:00',
+      reason: 'Post-surgery review',
+      status: 'CONFIRMED',
+    },
+  ],
+  '2026-03-07': [
+    {
+      id: 'apt-sat2-1',
+      patientId: 'patient-2',
+      patientName: 'Amit Singh',
+      patientInitials: 'AS',
+      time: '09:00',
+      reason: 'Blood pressure check',
+      status: 'CONFIRMED',
+    },
+  ],
 };
 
 // Demo doctor profile data
@@ -382,7 +495,7 @@ export const doctorApi = {
   getDashboard: async (): Promise<DoctorDashboard> => {
     try {
       // Check if demo mode
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -406,7 +519,7 @@ export const doctorApi = {
   getPatients: async (): Promise<PatientsResponse> => {
     try {
       // Check if demo mode
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -430,7 +543,7 @@ export const doctorApi = {
   togglePatientPin: async (patientId: string): Promise<{ isPinned: boolean }> => {
     try {
       // Check if demo mode
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -463,7 +576,7 @@ export const doctorApi = {
    */
   getPatientHeader: async (patientId: string): Promise<PatientSessionHeader> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -492,7 +605,7 @@ export const doctorApi = {
    */
   getPrescriptions: async (patientId: string): Promise<Prescription[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -520,7 +633,7 @@ export const doctorApi = {
     data: NewPrescriptionData
   ): Promise<Prescription> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -560,7 +673,7 @@ export const doctorApi = {
    */
   getLabs: async (patientId: string): Promise<LabOrder[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -588,7 +701,7 @@ export const doctorApi = {
     data: OrderLabsData
   ): Promise<LabOrder[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -628,7 +741,7 @@ export const doctorApi = {
     labId: string
   ): Promise<{ reviewed: boolean }> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -658,7 +771,7 @@ export const doctorApi = {
    */
   getVitals: async (patientId: string): Promise<VitalRecord[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -686,7 +799,7 @@ export const doctorApi = {
     data: RecordVitalsData
   ): Promise<VitalRecord> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -724,7 +837,7 @@ export const doctorApi = {
     message: string
   ): Promise<{ reply: string }> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -759,7 +872,7 @@ export const doctorApi = {
    */
   getWeekSchedule: async (startDate: string): Promise<DayScheduleSummary[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -806,7 +919,7 @@ export const doctorApi = {
    */
   getDayAppointments: async (date: string): Promise<ScheduleAppointment[]> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -831,7 +944,7 @@ export const doctorApi = {
    */
   getDoctorProfile: async (): Promise<DoctorProfile> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
@@ -854,7 +967,7 @@ export const doctorApi = {
    */
   updateDoctorProfile: async (payload: UpdateDoctorProfilePayload): Promise<DoctorProfile> => {
     try {
-      const token = await SecureStore.getItemAsync('userToken');
+      const token = await getToken('userToken');
       const isDemoMode = token?.startsWith('demo-jwt-token-');
       
       if (isDemoMode) {
