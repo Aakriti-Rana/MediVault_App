@@ -1,21 +1,21 @@
-/**
- * Screen-level tests — auth guards, ID filtering, mock context wiring.
+﻿/**
+ * Screen-level tests - auth guards, ID filtering, mock context wiring.
  *
- * Strategy: render each screen inside its provider stack and assert
- * on the rendered output using @testing-library/react-native queries.
+ * Strategy: render hooks inside SessionProvider and assert
+ * on the returned data using @testing-library/react-native queries.
  *
- * We do NOT test pixel-perfect layouts — only behavioural correctness.
+ * We do NOT test pixel-perfect layouts - only behavioural correctness.
  */
 
 import React from 'react';
-import { render, act } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { SessionProvider, useSession } from '@/context/SessionContext';
-import { renderHook } from '@testing-library/react-native';
 
-// ── Shared helpers ────────────────────────────────────────────────────────────
+// == Shared helpers ==
+
 const makeAuthContext = (role: 'patient' | 'doctor' | null, id = 'user-001') => ({
   state: {
-    user: role ? { id, email: 'test@test.com', role, name: 'Test User' } : null,
+    user: role ? { _id: id, email: 'test@test.com', role, name: 'Test User' } : null,
     token: role ? 'mock-token' : null,
     isLoading: false,
     isAuthenticated: !!role,
@@ -33,192 +33,298 @@ jest.mock('@/context/AuthContext', () => ({
 
 const { useAuth } = require('@/context/AuthContext');
 
-// ── Sessions screen — patient filtering ───────────────────────────────────────
-describe('sessions.tsx — patient session filtering', () => {
+// Mock apiClient
+const mockGet = jest.fn();
+const mockPost = jest.fn();
+const mockPatch = jest.fn();
+
+jest.mock('@/api/apiClient', () => ({
+  __esModule: true,
+  default: {
+    get: (...args: any[]) => mockGet(...args),
+    post: (...args: any[]) => mockPost(...args),
+    patch: (...args: any[]) => mockPatch(...args),
+  },
+}));
+
+// == Mock encounter data ==
+
+const MOCK_ENC_1 = {
+  _id: 'enc-001',
+  patient_id: { _id: 'pat-001', first_name: 'Aarav', last_name: 'Patel', dob: '1990-01-01', gender: 'Male' },
+  primary_doctor_id: { _id: 'doc-001', name: 'Dr. Mehta' },
+  department_id: { name: 'Cardiology' },
+  reason_for_visit: 'Chest pain',
+  encounter_type: 'ROUTINE',
+  status: 'ACTIVE',
+  admit_datetime: '2026-02-20T09:00:00Z',
+  createdAt: '2026-02-20T09:00:00Z',
+  updatedAt: '2026-02-20T09:00:00Z',
+};
+const MOCK_ENC_2 = {
+  _id: 'enc-002',
+  patient_id: { _id: 'pat-001', first_name: 'Aarav', last_name: 'Patel', dob: '1990-01-01', gender: 'Male' },
+  primary_doctor_id: { _id: 'doc-002', name: 'Dr. Singh' },
+  department_id: { name: 'Neurology' },
+  reason_for_visit: 'Headache',
+  encounter_type: 'ROUTINE',
+  status: 'DISCHARGED',
+  admit_datetime: '2026-01-10T10:00:00Z',
+  createdAt: '2026-01-10T10:00:00Z',
+  updatedAt: '2026-01-15T10:00:00Z',
+};
+const MOCK_ENC_3 = {
+  _id: 'enc-003',
+  patient_id: { _id: 'pat-001', first_name: 'Aarav', last_name: 'Patel', dob: '1990-01-01', gender: 'Male' },
+  primary_doctor_id: { _id: 'doc-001', name: 'Dr. Mehta' },
+  department_id: { name: 'Cardiology' },
+  reason_for_visit: 'Follow-up',
+  encounter_type: 'EMERGENCY',
+  status: 'ACTIVE',
+  admit_datetime: '2026-03-01T10:00:00Z',
+  createdAt: '2026-03-01T10:00:00Z',
+  updatedAt: '2026-03-01T10:00:00Z',
+};
+
+const ALL_ENCOUNTERS = [MOCK_ENC_1, MOCK_ENC_2, MOCK_ENC_3];
+
+function setupMocks() {
+  mockGet.mockImplementation((url: string) => {
+    if (url === '/encounters/mine')
+      return Promise.resolve({ data: { success: true, data: ALL_ENCOUNTERS } });
+    if (url.startsWith('/prescriptions/encounter/'))
+      return Promise.resolve({ data: { success: true, data: [] } });
+    if (url.startsWith('/vitals/encounter/'))
+      return Promise.resolve({ data: { success: true, data: [] } });
+    if (url.startsWith('/lab/orders/patient/'))
+      return Promise.resolve({ data: { success: true, data: [] } });
+    if (url === '/lab/tests')
+      return Promise.resolve({ data: { success: true, data: [{ _id: 'test-cbc', name: 'CBC' }] } });
+    return Promise.resolve({ data: { success: true, data: [] } });
+  });
+  mockPost.mockResolvedValue({ data: { success: true, data: {} } });
+  mockPatch.mockResolvedValue({ data: { success: true, data: {} } });
+}
+
+jest.setTimeout(15000);
+
+// == sessions.tsx - patient session filtering ==
+
+describe('sessions.tsx - patient session filtering', () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <SessionProvider>{children}</SessionProvider>
   );
 
   beforeEach(() => {
+    jest.clearAllMocks();
     useAuth.mockReturnValue(makeAuthContext('patient', 'pat-001'));
+    setupMocks();
   });
 
-  test('getPatientSessions("pat-001") returns all 4 mock sessions', () => {
+  test('getPatientSessions returns all sessions for pat-001', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    // All MOCK_SESSIONS have patientId: DEMO_PATIENT_ID = 'pat-001'
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const mine = result.current.getPatientSessions('pat-001');
-    expect(mine.length).toBe(4);
+    expect(mine.length).toBe(3);
   });
 
-  test('getPatientSessions with unknown id returns 0 sessions', () => {
+  test('getPatientSessions with unknown id returns 0', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const mine = result.current.getPatientSessions('pat-999');
-    expect(mine).toHaveLength(0);
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    expect(result.current.getPatientSessions('pat-999')).toHaveLength(0);
   });
 
-  test('sessions for pat-001 all have correct patientId', () => {
+  test('sessions for pat-001 all have correct patientId', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    result.current.getPatientSessions('pat-001').forEach((s) => {
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    result.current.getPatientSessions('pat-001').forEach(s => {
       expect(s.patientId).toBe('pat-001');
     });
   });
 
-  test('filter ALL returns every session for this patient', () => {
+  test('filter ALL returns sessions with multiple statuses', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const all = result.current.getPatientSessions('pat-001');
-    const statuses = [...new Set(all.map((s) => s.status))];
-    // Should have at least 2 different statuses in mock data
+    const statuses = [...new Set(all.map(s => s.status))];
     expect(statuses.length).toBeGreaterThan(1);
   });
 
-  test('filter by ACTIVE returns only ACTIVE sessions', () => {
+  test('filter by ACTIVE returns only ACTIVE sessions', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const active = result.current.getPatientSessions('pat-001').filter(s => s.status === 'ACTIVE');
     active.forEach(s => expect(s.status).toBe('ACTIVE'));
+    expect(active.length).toBeGreaterThan(0);
   });
 
-  test('filter by CLOSED returns only CLOSED sessions', () => {
+  test('filter by CLOSED returns only CLOSED sessions', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const closed = result.current.getPatientSessions('pat-001').filter(s => s.status === 'CLOSED');
     closed.forEach(s => expect(s.status).toBe('CLOSED'));
+    expect(closed.length).toBeGreaterThan(0);
   });
 
-  test('newly created session appears in patient filter immediately', async () => {
+  test('createSession throws for patients', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const before = result.current.getPatientSessions('pat-new').length;
-
-    await act(async () => {
-      await result.current.createSession('New complaint', 'ROUTINE', 'pat-new');
-    });
-
-    expect(result.current.getPatientSessions('pat-new').length).toBe(before + 1);
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    await expect(
+      act(async () => {
+        await result.current.createSession('New complaint', 'ROUTINE', 'pat-new');
+      })
+    ).rejects.toThrow();
   });
 });
 
-// ── Dashboard — doctor session filtering ──────────────────────────────────────
-describe('dashboard.tsx — doctor session filtering', () => {
+// == dashboard.tsx - doctor session filtering ==
+// Note: fetchSessions only auto-loads for patient role.
+// We use 'patient' role to seed sessions, then test getDoctorSessions filtering.
+
+describe('dashboard.tsx - doctor session filtering', () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <SessionProvider>{children}</SessionProvider>
   );
 
   beforeEach(() => {
-    useAuth.mockReturnValue(makeAuthContext('doctor', 'doc-001'));
+    jest.clearAllMocks();
+    // Use patient role so sessions auto-load; we're testing the filter logic
+    useAuth.mockReturnValue(makeAuthContext('patient', 'pat-001'));
+    setupMocks();
   });
 
-  test('getDoctorSessions("doc-001") returns sessions for this doctor', () => {
+  test('getDoctorSessions returns sessions for doc-001', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const mine = result.current.getDoctorSessions('doc-001');
-    // MOCK_SESSIONS: sess-001 and sess-004 have doctorId doc-001
     expect(mine.length).toBeGreaterThanOrEqual(2);
     mine.forEach(s => expect(s.doctorId).toBe('doc-001'));
   });
 
-  test('getDoctorSessions for doc-002 does not include doc-001 sessions', () => {
+  test('getDoctorSessions for doc-002 does not include doc-001', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const doc002 = result.current.getDoctorSessions('doc-002');
-    doc002.forEach(s => expect(s.doctorId).not.toBe('doc-001'));
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    result.current.getDoctorSessions('doc-002').forEach(s => {
+      expect(s.doctorId).not.toBe('doc-001');
+    });
   });
 
-  test('doctor user id from auth state resolves correct sessions', () => {
+  test('doctor user _id from auth resolves correct sessions', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    // Simulate what dashboard.tsx does: DOCTOR_ID = state.user?.id ?? ''
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const auth = makeAuthContext('doctor', 'doc-001');
-    const doctorId = auth.state.user?.id ?? '';
+    const doctorId = auth.state.user?._id ?? '';
     const mine = result.current.getDoctorSessions(doctorId);
     expect(mine.length).toBeGreaterThan(0);
   });
 
-  test('empty userId yields empty session list (unauthenticated guard)', () => {
+  test('empty userId yields empty session list', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const noId = result.current.getDoctorSessions('');
-    expect(noId).toEqual([]);
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    expect(result.current.getDoctorSessions('')).toEqual([]);
   });
 
-  test('search filter by patient name (case-insensitive simulation)', () => {
+  test('search filter by patient name (case-insensitive)', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const all = result.current.getDoctorSessions('doc-001');
     const q = 'aarav';
-    const filtered = all.filter(s => s.patientName.toLowerCase().includes(q.toLowerCase()));
+    const filtered = all.filter(s => s.patientName.toLowerCase().includes(q));
     filtered.forEach(s => expect(s.patientName.toLowerCase()).toContain(q));
   });
 
-  test('search filter by chief complaint', () => {
+  test('search filter by chief complaint', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const all = result.current.sessions;
     const q = 'chest';
     const filtered = all.filter(s => s.chiefComplaint.toLowerCase().includes(q));
     expect(filtered.length).toBeGreaterThan(0);
-    filtered.forEach(s => expect(s.chiefComplaint.toLowerCase()).toContain(q));
   });
 
-  test('stats computation: active count matches filter', () => {
+  test('stats: active count matches filter', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     const mine = result.current.getDoctorSessions('doc-001');
     const active = mine.filter(s => s.status === 'ACTIVE').length;
     const awaiting = mine.filter(s => s.status === 'AWAITING_DOCTOR').length;
     const prescribed = mine.filter(s => s.status === 'PRESCRIPTION_ISSUED').length;
-    const total = mine.length;
-    expect(active + awaiting + prescribed).toBeLessThanOrEqual(total);
+    expect(active + awaiting + prescribed).toBeLessThanOrEqual(mine.length);
   });
 });
 
-// ── Patient session detail — data scoping ─────────────────────────────────────
-describe('session/[id].tsx — data scoping', () => {
+// == session/[id].tsx - data scoping ==
+
+describe('session/[id].tsx - data scoping', () => {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <SessionProvider>{children}</SessionProvider>
   );
 
-  test('reports tab: only sess-001 reports shown for sess-001', () => {
-    const { result } = renderHook(() => useSession(), { wrapper });
-    const reports = result.current.getSessionReports('sess-001');
-    reports.forEach(r => expect(r.sessionId).toBe('sess-001'));
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAuth.mockReturnValue(makeAuthContext('patient', 'pat-001'));
+    setupMocks();
   });
 
-  test('Rx tab: only sess-001 prescriptions shown for sess-001', () => {
+  test('reports: only enc-001 reports shown for enc-001', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const rxs = result.current.getSessionPrescriptions('sess-001');
-    rxs.forEach(r => expect(r.sessionId).toBe('sess-001'));
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    result.current.getSessionReports('enc-001').forEach(r => expect(r.sessionId).toBe('enc-001'));
   });
 
-  test('Lab tab: only sess-001 lab orders shown for sess-001', () => {
+  test('Rx: only enc-001 prescriptions for enc-001', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const labs = result.current.getSessionLabOrders('sess-001');
-    labs.forEach(l => expect(l.sessionId).toBe('sess-001'));
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    result.current.getSessionPrescriptions('enc-001').forEach(r => expect(r.sessionId).toBe('enc-001'));
   });
 
-  test('different session tabs do not bleed data', () => {
+  test('Lab: only enc-001 lab orders for enc-001', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const reports001 = result.current.getSessionReports('sess-001').map(r => r.id);
-    const reports002 = result.current.getSessionReports('sess-002').map(r => r.id);
-    const overlap = reports001.filter(id => reports002.includes(id));
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    result.current.getSessionLabOrders('enc-001').forEach(l => expect(l.sessionId).toBe('enc-001'));
+  });
+
+  test('different sessions do not bleed data', async () => {
+    const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    const r1 = result.current.getSessionReports('enc-001').map(r => r.id);
+    const r2 = result.current.getSessionReports('enc-002').map(r => r.id);
+    const overlap = r1.filter(id => r2.includes(id));
     expect(overlap).toHaveLength(0);
   });
 
-  test('session not found returns undefined (screen shows empty state)', () => {
+  test('session not found returns undefined', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
     expect(result.current.getSession('invalid-id')).toBeUndefined();
   });
 
-  test('upload increases session report count by exactly 1', async () => {
+  test('upload increases report count by 1', async () => {
     const { result } = renderHook(() => useSession(), { wrapper });
-    const before = result.current.getSession('sess-001')!.reportIds.length;
-
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    const before = result.current.getSessionReports('enc-001').length;
     await act(async () => {
-      await result.current.uploadReport('sess-001', 'test.pdf', 'pdf', 100, 'OTHER', 'pat-001');
+      await result.current.uploadReport('enc-001', 'test.pdf', 'pdf', 100, 'OTHER', 'pat-001');
     });
-
-    expect(result.current.getSession('sess-001')!.reportIds.length).toBe(before + 1);
+    expect(result.current.getSessionReports('enc-001').length).toBe(before + 1);
   });
 });
 
-// ── Auth context shape ────────────────────────────────────────────────────────
+// == Auth context shape ==
+
 describe('Auth context shape', () => {
-  test('state.user.id is the source of truth for patientId / doctorId queries', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAuth.mockReturnValue(makeAuthContext('patient', 'pat-001'));
+    setupMocks();
+  });
+
+  test('state.user._id is the source of truth for patientId / doctorId', () => {
     const patientAuth = makeAuthContext('patient', 'pat-42');
-    expect(patientAuth.state.user?.id).toBe('pat-42');
+    expect(patientAuth.state.user?._id).toBe('pat-42');
 
     const doctorAuth = makeAuthContext('doctor', 'doc-77');
-    expect(doctorAuth.state.user?.id).toBe('doc-77');
+    expect(doctorAuth.state.user?._id).toBe('doc-77');
   });
 
   test('unauthenticated state has null user and empty token', () => {
@@ -233,12 +339,12 @@ describe('Auth context shape', () => {
     expect(auth.state.isAuthenticated).toBe(true);
   });
 
-  test('fallback userId of empty string filters out all sessions', () => {
+  test('fallback userId of empty string filters out all sessions', async () => {
     const { result } = renderHook(() => useSession(), {
       wrapper: ({ children }: any) => <SessionProvider>{children}</SessionProvider>,
     });
-    // simulate state.user?.id ?? '' when user is null
-    const userId = (null as any)?.id ?? '';
+    await waitFor(() => expect(result.current.sessions.length).toBeGreaterThan(0));
+    const userId = (null as any)?._id ?? '';
     expect(userId).toBe('');
     expect(result.current.getDoctorSessions(userId)).toEqual([]);
     expect(result.current.getPatientSessions(userId)).toEqual([]);

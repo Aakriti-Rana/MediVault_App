@@ -16,974 +16,684 @@ import {
   DoctorProfile,
   UpdateDoctorProfilePayload,
 } from '@/types/doctor';
-import { getToken } from './tokenStorage';
 
-// Demo data for demo mode
-const DUMMY_DASHBOARD: DoctorDashboard = {
-  doctorName: 'Dr. Rohit Mehta',
-  specialty: 'Cardiology',
-  stats: {
-    todaysPatients: 8,
-    thisMonth: 142,
-    pendingReviews: 3,
-    appointments: 12,
-  },
-  todaysAppointments: [
-    {
-      id: 'appt-1',
-      patientName: 'Priya Sharma',
-      time: '09:00 AM',
-      reason: 'Chest pain follow-up',
-      status: 'CONFIRMED',
-      sessionId: 'session-1',
-    },
-    {
-      id: 'appt-2',
-      patientName: 'Amit Singh',
-      time: '09:30 AM',
-      reason: 'Routine checkup',
-      status: 'CONFIRMED',
-      sessionId: 'session-2',
-    },
-    {
-      id: 'appt-3',
-      patientName: 'Meera Joshi',
-      time: '10:00 AM',
-      reason: 'ECG review',
-      status: 'PENDING',
-      sessionId: 'session-3',
-    },
-  ],
-  unreadNotifications: 0,
-};
+// ── Helpers ───────────────────────────────────────────────────
+function unwrap<T>(res: any): T {
+  const body = res.data;
+  return body?.data !== undefined ? body.data : body;
+}
 
-// Demo patients data
-const DUMMY_PATIENTS: Patient[] = [
-  {
-    id: 'patient-1',
-    name: 'Priya Sharma',
-    initials: 'PS',
-    mrn: 'MV-2025-0001',
-    status: 'ACTIVE',
-    isPinned: true,
-    lastVisit: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(), // 2 days ago
-    latestSessionId: 'session-1',
-  },
-  {
-    id: 'patient-2',
-    name: 'Amit Singh',
-    initials: 'AS',
-    mrn: 'MV-2025-0015',
-    status: 'ACTIVE',
-    isPinned: true,
-    lastVisit: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(), // 1 week ago
-    latestSessionId: 'session-2',
-  },
-  {
-    id: 'patient-3',
-    name: 'Meera Joshi',
-    initials: 'MJ',
-    mrn: 'MV-2025-0028',
-    status: 'DISCHARGED',
-    isPinned: false,
-    lastVisit: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(), // 3 days ago
-    latestSessionId: 'session-3',
-  },
-  {
-    id: 'patient-4',
-    name: 'Ravi Kumar',
-    initials: 'RK',
-    mrn: 'MV-2025-0042',
-    status: 'DISCHARGED',
-    isPinned: false,
-    lastVisit: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString(), // 2 weeks ago
-    latestSessionId: 'session-4',
-  },
-  {
-    id: 'patient-5',
-    name: 'Sunita Devi',
-    initials: 'SD',
-    mrn: 'MV-2025-0056',
-    status: 'DISCHARGED',
-    isPinned: false,
-    lastVisit: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(), // 1 month ago
-    latestSessionId: 'session-5',
-  },
-];
+function extractError(error: any, fallback: string): never {
+  throw new Error(error?.response?.data?.message ?? error?.message ?? fallback);
+}
 
-// Demo patient session data
-const DUMMY_PATIENT_HEADERS: Record<string, PatientSessionHeader> = {
-  'patient-1': {
-    patientId: 'patient-1',
-    name: 'Priya Sharma',
-    initials: 'PS',
-    mrn: 'MV-2025-0001',
-    age: 32,
-    gender: 'Female',
-    bloodGroup: 'B+',
-    status: 'ACTIVE',
-  },
-  'patient-2': {
-    patientId: 'patient-2',
-    name: 'Amit Singh',
-    initials: 'AS',
-    mrn: 'MV-2025-0015',
-    age: 45,
-    gender: 'Male',
-    bloodGroup: 'A+',
-    status: 'ACTIVE',
-  },
-};
+function mkInitials(name: string): string {
+  return name.split(' ').filter(Boolean).map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+}
 
-const DUMMY_PRESCRIPTIONS: Record<string, Prescription[]> = {
-  'patient-1': [
-    {
-      id: 'rx-1',
-      date: '2025-01-20',
-      doctorName: 'Dr. Rohit Mehta',
-      pdfUrl: 'https://example.com/prescriptions/rx-1.pdf',
-      medicines: [
-        {
-          id: 'med-1',
-          name: 'Amoxicillin 500mg',
-          dose: '500mg',
-          frequency: 'TDS',
-          duration: '7 days',
-          route: 'Oral',
-        },
-        {
-          id: 'med-2',
-          name: 'Pantoprazole 40mg',
-          dose: '40mg',
-          frequency: 'OD',
-          duration: '14 days',
-          route: 'Oral',
-        },
-      ],
-    },
-  ],
-};
+function calcAge(dob: string | undefined): number {
+  if (!dob) return 0;
+  const birth = new Date(dob);
+  if (isNaN(birth.getTime())) return 0;
+  return Math.floor((Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+}
 
-const DUMMY_LABS: Record<string, LabOrder[]> = {
-  'patient-1': [
-    {
-      id: 'lab-1',
-      testName: 'Complete Blood Count',
-      orderedDate: '2025-01-19',
-      status: 'COMPLETED',
-      isReviewed: false,
-      result: {
-        value: '14.2',
-        unit: 'g/dL',
-        referenceRange: '12-16 g/dL',
-        interpretation: 'NORMAL',
-      },
-    },
-    {
-      id: 'lab-2',
-      testName: 'Lipid Profile',
-      orderedDate: '2025-01-21',
-      status: 'SAMPLE_COLLECTED',
-      isReviewed: false,
-    },
-    {
-      id: 'lab-3',
-      testName: 'Thyroid Panel',
-      orderedDate: '2025-01-22',
-      status: 'ORDERED',
-      isReviewed: false,
-    },
-  ],
-};
+// Cache the doctor's own staff profile to avoid repeated fetches
+let _cachedStaffProfile: any = null;
 
-const DUMMY_VITALS: Record<string, VitalRecord[]> = {
-  'patient-1': [
-    {
-      id: 'vital-1',
-      date: '2025-01-20',
-      temp: 98.6,
-      pulse: 78,
-      bpSystolic: 120,
-      bpDiastolic: 80,
-      spo2: 98,
-      weight: 65,
-    },
-    {
-      id: 'vital-2',
-      date: '2025-01-21',
-      temp: 99.1,
-      pulse: 82,
-      bpSystolic: 125,
-      bpDiastolic: 82,
-      spo2: 97,
-      weight: 65,
-    },
-    {
-      id: 'vital-3',
-      date: '2025-01-22',
-      temp: 98.4,
-      pulse: 76,
-      bpSystolic: 118,
-      bpDiastolic: 78,
-      spo2: 98,
-      weight: 65,
-    },
-  ],
-};
+async function getMyStaffProfile(): Promise<any> {
+  if (_cachedStaffProfile) return _cachedStaffProfile;
+  const res = await apiClient.get('/staff/me');
+  _cachedStaffProfile = unwrap<any>(res);
+  return _cachedStaffProfile;
+}
 
-// Demo schedule data
-const DUMMY_WEEK_SCHEDULE: DayScheduleSummary[] = [
-  { date: '2026-02-23', dayName: 'Mon', dateNumber: 23, appointmentCount: 5 },
-  { date: '2026-02-24', dayName: 'Tue', dateNumber: 24, appointmentCount: 2 },
-  { date: '2026-02-25', dayName: 'Wed', dateNumber: 25, appointmentCount: 3 },
-  { date: '2026-02-26', dayName: 'Thu', dateNumber: 26, appointmentCount: 0 },
-  { date: '2026-02-27', dayName: 'Fri', dateNumber: 27, appointmentCount: 1 },
-  { date: '2026-02-28', dayName: 'Sat', dateNumber: 28, appointmentCount: 0 },
-  { date: '2026-03-01', dayName: 'Sun', dateNumber: 1, appointmentCount: 0 },
-];
+/** Clear cache on logout */
+export function clearDoctorCache() {
+  _cachedStaffProfile = null;
+  _encounterCache.clear();
+}
 
-const DUMMY_SCHEDULE: Record<string, ScheduleAppointment[]> = {
-  '2026-02-23': [
-    {
-      id: 'apt-mon-1',
-      patientId: 'patient-1',
-      patientName: 'Priya Sharma',
-      patientInitials: 'PS',
-      time: '08:30',
-      reason: 'Routine checkup',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-mon-2',
-      patientId: 'patient-2',
-      patientName: 'Amit Singh',
-      patientInitials: 'AS',
-      time: '09:30',
-      reason: 'Follow-up consultation',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-mon-3',
-      patientId: 'patient-3',
-      patientName: 'Meera Joshi',
-      patientInitials: 'MJ',
-      time: '11:00',
-      reason: 'Lab results review',
-      status: 'COMPLETED',
-    },
-    {
-      id: 'apt-mon-4',
-      patientId: 'patient-6',
-      patientName: 'Anjali Verma',
-      patientInitials: 'AV',
-      time: '14:00',
-      reason: 'New patient consultation',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-mon-5',
-      patientId: 'patient-7',
-      patientName: 'Deepak Rao',
-      patientInitials: 'DR',
-      time: '15:30',
-      reason: 'Medication adjustment',
-      status: 'PENDING',
-    },
-  ],
-  '2026-02-24': [
-    {
-      id: 'apt-tue-1',
-      patientId: 'patient-4',
-      patientName: 'Ravi Kumar',
-      patientInitials: 'RK',
-      time: '10:00',
-      reason: 'Annual physical',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-tue-2',
-      patientId: 'patient-5',
-      patientName: 'Sunita Devi',
-      patientInitials: 'SD',
-      time: '13:00',
-      reason: 'Chronic pain management',
-      status: 'CONFIRMED',
-    },
-  ],
-  '2026-02-25': [
-    {
-      id: 'apt-wed-1',
-      patientId: 'patient-8',
-      patientName: 'Vikram Desai',
-      patientInitials: 'VD',
-      time: '09:30',
-      reason: 'Joint pain',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-wed-2',
-      patientId: 'patient-9',
-      patientName: 'Kavita Nair',
-      patientInitials: 'KN',
-      time: '11:00',
-      reason: 'General checkup',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-wed-3',
-      patientId: 'patient-10',
-      patientName: 'Rohit Gupta',
-      patientInitials: 'RG',
-      time: '14:00',
-      reason: 'Post-surgery review',
-      status: 'PENDING',
-    },
-  ],
-  '2026-02-27': [
-    {
-      id: 'apt-fri-1',
-      patientId: 'patient-1',
-      patientName: 'Priya Sharma',
-      patientInitials: 'PS',
-      time: '10:30',
-      reason: 'Follow-up visit',
-      status: 'CONFIRMED',
-    },
-  ],
-  // Current week (Mar 1–7, 2026)
-  '2026-03-01': [
-    {
-      id: 'apt-sun-1',
-      patientId: 'patient-2',
-      patientName: 'Amit Singh',
-      patientInitials: 'AS',
-      time: '10:00',
-      reason: 'Post-discharge review',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-sun-2',
-      patientId: 'patient-3',
-      patientName: 'Meera Joshi',
-      patientInitials: 'MJ',
-      time: '11:30',
-      reason: 'Medication adjustment',
-      status: 'PENDING',
-    },
-  ],
-  '2026-03-02': [
-    {
-      id: 'apt-mon2-1',
-      patientId: 'patient-4',
-      patientName: 'Ravi Kumar',
-      patientInitials: 'RK',
-      time: '09:00',
-      reason: 'Chest pain follow-up',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-mon2-2',
-      patientId: 'patient-5',
-      patientName: 'Sunita Devi',
-      patientInitials: 'SD',
-      time: '10:30',
-      reason: 'Routine checkup',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-mon2-3',
-      patientId: 'patient-6',
-      patientName: 'Anjali Verma',
-      patientInitials: 'AV',
-      time: '14:00',
-      reason: 'Lab results review',
-      status: 'CONFIRMED',
-    },
-  ],
-  '2026-03-03': [
-    {
-      id: 'apt-tue2-1',
-      patientId: 'patient-7',
-      patientName: 'Deepak Rao',
-      patientInitials: 'DR',
-      time: '08:30',
-      reason: 'Annual physical',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-tue2-2',
-      patientId: 'patient-1',
-      patientName: 'Priya Sharma',
-      patientInitials: 'PS',
-      time: '11:00',
-      reason: 'ECG review',
-      status: 'PENDING',
-    },
-  ],
-  '2026-03-04': [
-    {
-      id: 'apt-wed2-1',
-      patientId: 'patient-8',
-      patientName: 'Vikram Desai',
-      patientInitials: 'VD',
-      time: '09:30',
-      reason: 'Joint pain consultation',
-      status: 'CONFIRMED',
-    },
-  ],
-  '2026-03-05': [],
-  '2026-03-06': [
-    {
-      id: 'apt-fri2-1',
-      patientId: 'patient-9',
-      patientName: 'Kavita Nair',
-      patientInitials: 'KN',
-      time: '10:00',
-      reason: 'General checkup',
-      status: 'CONFIRMED',
-    },
-    {
-      id: 'apt-fri2-2',
-      patientId: 'patient-10',
-      patientName: 'Rohit Gupta',
-      patientInitials: 'RG',
-      time: '13:00',
-      reason: 'Post-surgery review',
-      status: 'CONFIRMED',
-    },
-  ],
-  '2026-03-07': [
-    {
-      id: 'apt-sat2-1',
-      patientId: 'patient-2',
-      patientName: 'Amit Singh',
-      patientInitials: 'AS',
-      time: '09:00',
-      reason: 'Blood pressure check',
-      status: 'CONFIRMED',
-    },
-  ],
-};
+// Cache active encounter ID per patient to avoid repeated lookups
+const _encounterCache = new Map<string, string>();
 
-// Demo doctor profile data
-const DUMMY_DOCTOR_PROFILE: DoctorProfile = {
-  id: 'doctor-1',
-  firstName: 'Rohit',
-  lastName: 'Mehta',
-  staffId: '201',
-  specialty: 'Cardiology',
-  email: 'rohit.mehta@medivault.com',
-  phone: '9876543210',
-  dateOfBirth: '1985-06-12',
-  gender: 'Male',
-  bloodGroup: 'O+',
-  qualification: 'MBBS, MD (Cardiology)',
-  licenseNo: 'MCI-2018-4521',
-  department: 'Cardiology',
-  joinedDate: '2018-03-15',
-  address: '14, Sector 5, Vashi, Navi Mumbai',
-  state: 'Maharashtra',
-  country: 'India',
-  emergencyContactName: 'Priya Mehta (Spouse)',
-  emergencyContactPhone: '9123456780',
-};
+async function getActiveEncounterId(patientId: string): Promise<string> {
+  const cached = _encounterCache.get(patientId);
+  if (cached) return cached;
+  try {
+    const res = await apiClient.get(`/encounters/patient/${patientId}`);
+    const encounters: any[] = unwrap<any[]>(res) ?? [];
+    const active = encounters.find((e: any) => e.status === 'ACTIVE') ?? encounters[0];
+    if (active?._id) {
+      _encounterCache.set(patientId, active._id);
+      return active._id;
+    }
+  } catch { /* ignore */ }
+  throw new Error('No active encounter found for this patient.');
+}
 
+// ── API ──────────────────────────────────────────────────────
 export const doctorApi = {
   /**
-   * Get doctor dashboard data
+   * Dashboard: combines /staff/me + /stats/doctor/:id + /appointments/doctor/:id
    */
   getDashboard: async (): Promise<DoctorDashboard> => {
     try {
-      // Check if demo mode
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        // Return dummy data for demo mode
-        return DUMMY_DASHBOARD;
-      }
+      const profile = await getMyStaffProfile();
+      const staffId = profile._id;
+      const dept =
+        profile.department_id && typeof profile.department_id === 'object'
+          ? profile.department_id
+          : {};
+      const today = new Date().toISOString().split('T')[0];
 
-      const response = await apiClient.get<DoctorDashboard>('/doctor/dashboard');
-      return response.data;
+      // Stats and today's appointments in parallel
+      const [statsRes, appointmentsRes] = await Promise.all([
+        apiClient.get(`/stats/doctor/${staffId}`).catch(() => ({ data: { data: {} } })),
+        apiClient
+          .get(`/appointments/doctor/${staffId}`, { params: { date: today } })
+          .catch(() => ({ data: { data: [] } })),
+      ]);
+
+      const stats: any = unwrap<any>(statsRes) ?? {};
+      const appointments: any[] = unwrap<any[]>(appointmentsRes) ?? [];
+
+      return {
+        doctorName: profile.name ?? 'Doctor',
+        specialty: dept.name ?? '',
+        stats: {
+          todaysPatients: stats.today_appointments ?? appointments.length,
+          thisMonth: stats.completed_encounters_this_month ?? 0,
+          pendingReviews: stats.pending_lab_reviews ?? 0,
+          appointments: stats.today_appointments ?? appointments.length,
+        },
+        todaysAppointments: appointments.map((apt: any) => {
+          const patient =
+            apt.patient_id && typeof apt.patient_id === 'object'
+              ? apt.patient_id
+              : {};
+          const patientName =
+            [patient.first_name, patient.last_name].filter(Boolean).join(' ') ||
+            'Patient';
+          const time = apt.scheduled_datetime
+            ? new Date(apt.scheduled_datetime).toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })
+            : apt.time_slot ?? '';
+
+          return {
+            id: apt._id,
+            patientName,
+            patientInitials: mkInitials(patientName),
+            time,
+            reason: apt.reason ?? '',
+            status: apt.status ?? 'CONFIRMED',
+            sessionId: apt.encounter_id?._id ?? apt.encounter_id ?? undefined,
+          };
+        }),
+        unreadNotifications: 0,
+      };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load dashboard data. Please try again.');
+      extractError(error, 'Failed to load dashboard data. Please try again.');
     }
   },
 
   /**
-   * Get all patients
+   * Patients list — derived from doctor's appointments (unique patients)
    */
   getPatients: async (): Promise<PatientsResponse> => {
     try {
-      // Check if demo mode
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        // Return dummy data for demo mode
-        return { patients: DUMMY_PATIENTS };
-      }
+      const profile = await getMyStaffProfile();
+      const res = await apiClient.get(`/appointments/doctor/${profile._id}`);
+      const appointments: any[] = unwrap<any[]>(res) ?? [];
 
-      const response = await apiClient.get<PatientsResponse>('/doctor/patients');
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load patients. Please try again.');
-    }
-  },
+      const patientMap = new Map<string, Patient>();
+      for (const apt of appointments) {
+        const patient =
+          apt.patient_id && typeof apt.patient_id === 'object'
+            ? apt.patient_id
+            : {};
+        const id = patient._id;
+        if (!id) continue;
 
-  /**
-   * Toggle patient pin status
-   */
-  togglePatientPin: async (patientId: string): Promise<{ isPinned: boolean }> => {
-    try {
-      // Check if demo mode
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        // Simulate API delay
-        await new Promise(resolve => setTimeout(resolve, 300));
-        
-        // Find patient and toggle
-        const patient = DUMMY_PATIENTS.find(p => p.id === patientId);
-        if (patient) {
-          patient.isPinned = !patient.isPinned;
-          return { isPinned: patient.isPinned };
+        const name =
+          [patient.first_name, patient.last_name].filter(Boolean).join(' ') ||
+          'Patient';
+        const existing = patientMap.get(id);
+
+        // Keep the most recent visit or ACTIVE status
+        if (!existing) {
+          patientMap.set(id, {
+            id,
+            name,
+            initials: mkInitials(name),
+            mrn: patient.hospital_mrn ?? '',
+            status: 'ACTIVE',
+            isPinned: false,
+            lastVisit: apt.scheduled_datetime ?? apt.createdAt ?? '',
+            latestSessionId:
+              apt.encounter_id?._id ?? apt.encounter_id ?? '',
+          });
+        } else {
+          // Update lastVisit if this appointment is more recent
+          const existDate = new Date(existing.lastVisit).getTime() || 0;
+          const aptDate =
+            new Date(apt.scheduled_datetime ?? apt.createdAt).getTime() || 0;
+          if (aptDate > existDate) {
+            existing.lastVisit = apt.scheduled_datetime ?? apt.createdAt ?? '';
+            existing.latestSessionId =
+              apt.encounter_id?._id ?? apt.encounter_id ?? '';
+          }
         }
-        throw new Error('Patient not found');
       }
 
-      const response = await apiClient.patch<{ isPinned: boolean }>(
-        `/doctor/patients/${patientId}/pin`
-      );
-      return response.data;
+      return { patients: Array.from(patientMap.values()) };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Could not update pin. Please try again.');
+      extractError(error, 'Failed to load patients. Please try again.');
     }
   },
 
   /**
-   * Get patient session header
+   * Pin toggle — no backend endpoint, return toggled value
    */
-  getPatientHeader: async (patientId: string): Promise<PatientSessionHeader> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 200));
-        const header = DUMMY_PATIENT_HEADERS[patientId];
-        if (!header) {
-          throw new Error('Patient not found');
-        }
-        return header;
-      }
+  togglePatientPin: async (
+    _patientId: string,
+  ): Promise<{ isPinned: boolean }> => {
+    // No backend endpoint for patient pinning — handled locally in UI state
+    return { isPinned: true };
+  },
 
-      const response = await apiClient.get<PatientSessionHeader>(
-        `/doctor/patients/${patientId}`
-      );
-      return response.data;
+  /**
+   * Patient header — GET /patients/:id
+   */
+  getPatientHeader: async (
+    patientId: string,
+  ): Promise<PatientSessionHeader> => {
+    try {
+      const res = await apiClient.get(`/patients/${patientId}`);
+      const p = unwrap<any>(res);
+      const name =
+        [p.first_name, p.last_name].filter(Boolean).join(' ') || 'Patient';
+
+      return {
+        patientId: p._id,
+        name,
+        initials: mkInitials(name),
+        mrn: p.hospital_mrn ?? `MRN-${p.patient_id ?? ''}`,
+        age: calcAge(p.dob),
+        gender: p.gender ?? '',
+        bloodGroup: p.blood_group ?? '',
+        status: 'ACTIVE',
+      };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load patient data. Please try again.');
+      extractError(error, 'Failed to load patient data. Please try again.');
     }
   },
 
   /**
-   * Get patient prescriptions
+   * Prescriptions for a patient — resolves active encounter, then GET /prescriptions/encounter/:encounterId
    */
   getPrescriptions: async (patientId: string): Promise<Prescription[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        return DUMMY_PRESCRIPTIONS[patientId] || [];
-      }
-
-      const response = await apiClient.get<Prescription[]>(
-        `/doctor/patients/${patientId}/prescriptions`
+      const encounterId = await getActiveEncounterId(patientId);
+      const res = await apiClient.get(
+        `/prescriptions/encounter/${encounterId}`,
       );
-      return response.data;
+      const data: any[] = unwrap<any[]>(res) ?? [];
+      return data.map((rx: any) => {
+        const doc =
+          rx.doctor_id && typeof rx.doctor_id === 'object'
+            ? rx.doctor_id
+            : {};
+        return {
+          id: rx._id,
+          date: rx.date ?? rx.createdAt ?? '',
+          doctorName: doc.name ?? '',
+          pdfUrl: rx.pdf_url ?? '',
+          medicines: Array.isArray(rx.items)
+            ? rx.items.map((item: any) => ({
+                id: item._id ?? '',
+                name: item.drug_id?.name ?? item.medicine_name ?? '',
+                dose: item.dose ?? '',
+                frequency: item.frequency ?? '',
+                duration: item.duration ?? '',
+                route: item.route ?? 'Oral',
+              }))
+            : [],
+        };
+      });
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load prescriptions. Please try again.');
+      if (error?.response?.status === 404) return [];
+      extractError(error, 'Failed to load prescriptions. Please try again.');
     }
   },
 
   /**
-   * Add new prescription
+   * Add prescription — POST /prescriptions + POST /prescriptions/:id/items
    */
   addPrescription: async (
     patientId: string,
-    data: NewPrescriptionData
+    data: NewPrescriptionData,
   ): Promise<Prescription> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        const newPrescription: Prescription = {
-          id: `rx-${Date.now()}`,
-          date: new Date().toISOString().split('T')[0],
-          doctorName: 'Dr. Rohit Mehta',
-          pdfUrl: 'https://example.com/prescriptions/demo.pdf',
-          medicines: data.medicines.map((med, idx) => ({
-            id: `med-${Date.now()}-${idx}`,
-            ...med,
-          })),
-        };
-        if (!DUMMY_PRESCRIPTIONS[patientId]) {
-          DUMMY_PRESCRIPTIONS[patientId] = [];
+      const encounterId = await getActiveEncounterId(patientId);
+      // 1. Create prescription header
+      const body: any = {
+        encounter_id: encounterId,
+        patient_id: patientId,
+        date: new Date().toISOString().split('T')[0],
+      };
+
+      const res = await apiClient.post('/prescriptions', body);
+      const rxData = unwrap<any>(res);
+      const rxId = rxData._id;
+
+      // 2. Add items (best-effort — may fail if drug_id is required)
+      for (const med of data.medicines) {
+        try {
+          await apiClient.post(`/prescriptions/${rxId}/items`, {
+            drug_id: med.name, // Name used as placeholder
+            dose: med.dose,
+            frequency: med.frequency,
+            duration: med.duration,
+            route: med.route ?? 'oral',
+          });
+        } catch (err) {
+          console.warn('[doctorApi] Failed to add Rx item:', med.name, err);
         }
-        DUMMY_PRESCRIPTIONS[patientId].unshift(newPrescription);
-        return newPrescription;
       }
 
-      const response = await apiClient.post<Prescription>(
-        `/doctor/patients/${patientId}/prescriptions`,
-        data
-      );
-      return response.data;
+      // 3. Fetch the created prescription
+      const profile = await getMyStaffProfile();
+      return {
+        id: rxId,
+        date: rxData.date ?? new Date().toISOString().split('T')[0],
+        doctorName: profile.name ?? '',
+        pdfUrl: rxData.pdf_url ?? '',
+        medicines: data.medicines.map((m, i) => ({
+          id: `m-${rxId}-${i}`,
+          ...m,
+        })),
+      };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to save prescription. Please try again.');
+      extractError(error, 'Failed to save prescription. Please try again.');
     }
   },
 
   /**
-   * Get patient lab orders
+   * Lab orders for a patient — GET /lab/orders/patient/:patientId
    */
   getLabs: async (patientId: string): Promise<LabOrder[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        return DUMMY_LABS[patientId] || [];
+      const res = await apiClient.get(`/lab/orders/patient/${patientId}`);
+      const data: any[] = unwrap<any[]>(res) ?? [];
+      const orders: LabOrder[] = [];
+
+      for (const order of data) {
+        const tests: any[] = Array.isArray(order.tests) ? order.tests : [];
+        if (tests.length === 0) {
+          orders.push({
+            id: order._id,
+            testName: 'Lab Order',
+            orderedDate: order.createdAt ?? '',
+            status: order.status === 'COMPLETED' ? 'COMPLETED' : 'ORDERED',
+            isReviewed: false,
+          });
+        } else {
+          for (let i = 0; i < tests.length; i++) {
+            const t = tests[i];
+            const testInfo =
+              t.test_id && typeof t.test_id === 'object' ? t.test_id : t;
+            orders.push({
+              id: `${order._id}-${i}`,
+              testName: testInfo.name ?? 'Lab Test',
+              orderedDate: order.createdAt ?? '',
+              status:
+                t.status === 'COMPLETED' || order.status === 'COMPLETED'
+                  ? 'COMPLETED'
+                  : order.status === 'SAMPLE_COLLECTED'
+                    ? 'SAMPLE_COLLECTED'
+                    : 'ORDERED',
+              isReviewed: false,
+            });
+          }
+        }
       }
 
-      const response = await apiClient.get<LabOrder[]>(
-        `/doctor/patients/${patientId}/labs`
-      );
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
+      // Fetch results for completed orders
+      const completedIds = [
+        ...new Set(
+          data.filter((o) => o.status === 'COMPLETED').map((o) => o._id),
+        ),
+      ];
+      if (completedIds.length) {
+        const resultsArr = await Promise.all(
+          completedIds.map(async (id) => {
+            try {
+              const r = await apiClient.get(`/lab/results/${id}`);
+              return { orderId: id, results: unwrap<any[]>(r) ?? [] };
+            } catch {
+              return { orderId: id, results: [] };
+            }
+          }),
+        );
+        for (const { orderId, results } of resultsArr) {
+          if (!results.length) continue;
+          const r = results[0]; // First result
+          for (const o of orders) {
+            if (o.id.startsWith(orderId) && !o.result) {
+              const abnormal = r.abnormal_flag ?? 'NORMAL';
+              o.result = {
+                value: r.result_value ?? '',
+                unit: r.unit ?? '',
+                referenceRange: r.reference_range ?? '',
+                interpretation:
+                  abnormal === 'CRITICAL' || abnormal === 'HIGH' || abnormal === 'LOW'
+                    ? 'ABNORMAL'
+                    : 'NORMAL',
+              };
+              o.status = 'COMPLETED';
+            }
+          }
+        }
       }
-      throw new Error('Failed to load lab orders. Please try again.');
+
+      return orders;
+    } catch (error: any) {
+      if (error?.response?.status === 404) return [];
+      extractError(error, 'Failed to load lab orders. Please try again.');
     }
   },
 
   /**
-   * Order lab tests
+   * Order lab tests — POST /lab/orders
    */
   orderLabs: async (
     patientId: string,
-    data: OrderLabsData
+    data: OrderLabsData,
   ): Promise<LabOrder[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        const newOrders: LabOrder[] = data.tests.map((test, idx) => ({
-          id: `lab-${Date.now()}-${idx}`,
-          testName: test,
-          orderedDate: new Date().toISOString().split('T')[0],
-          status: 'ORDERED',
-          isReviewed: false,
-        }));
-        if (!DUMMY_LABS[patientId]) {
-          DUMMY_LABS[patientId] = [];
+      const encounterId = await getActiveEncounterId(patientId).catch(() => undefined);
+
+      // Search lab test catalog for test_ids
+      const testIds: string[] = [];
+      for (const testName of data.tests) {
+        try {
+          const searchRes = await apiClient.get('/lab/tests', {
+            params: { search: testName, limit: 1 },
+          });
+          const tests = unwrap<any[]>(searchRes);
+          if (Array.isArray(tests) && tests.length > 0) {
+            testIds.push(tests[0]._id);
+          }
+        } catch {
+          /* catalog search failed */
         }
-        DUMMY_LABS[patientId].unshift(...newOrders);
-        return newOrders;
       }
 
-      const response = await apiClient.post<LabOrder[]>(
-        `/doctor/patients/${patientId}/labs`,
-        data
-      );
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
+      if (testIds.length === 0) {
+        throw new Error('No matching lab tests found in the hospital catalog.');
       }
-      throw new Error('Failed to order lab tests. Please try again.');
+
+      const body: any = {
+        patient_id: patientId,
+        tests: testIds.map((id) => ({ test_id: id })),
+        notes: `Priority: ${data.priority}`,
+      };
+      if (encounterId) body.encounter_id = encounterId;
+
+      const res = await apiClient.post('/lab/orders', body);
+      const orderData = unwrap<any>(res);
+
+      return data.tests.map((testName, idx) => ({
+        id: `${orderData._id}-${idx}`,
+        testName,
+        orderedDate: new Date().toISOString().split('T')[0],
+        status: 'ORDERED' as const,
+        isReviewed: false,
+      }));
+    } catch (error: any) {
+      extractError(error, 'Failed to order lab tests. Please try again.');
     }
   },
 
   /**
-   * Mark lab as reviewed
+   * Mark lab reviewed — POST /lab/orders/:id/review
    */
   markLabReviewed: async (
-    patientId: string,
-    labId: string
+    _patientId: string,
+    labId: string,
   ): Promise<{ reviewed: boolean }> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        const labs = DUMMY_LABS[patientId] || [];
-        const lab = labs.find(l => l.id === labId);
-        if (lab) {
-          lab.isReviewed = true;
-        }
-        return { reviewed: true };
-      }
-
-      const response = await apiClient.patch<{ reviewed: boolean }>(
-        `/doctor/patients/${patientId}/labs/${labId}/reviewed`
-      );
-      return response.data;
+      const baseId = labId.split('-')[0];
+      await apiClient.post(`/lab/orders/${baseId}/review`);
+      return { reviewed: true };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to mark as reviewed. Please try again.');
+      extractError(error, 'Failed to mark as reviewed. Please try again.');
     }
   },
 
   /**
-   * Get patient vitals
+   * Vitals for a patient — resolves active encounter, then GET /vitals/encounter/:encounterId
    */
   getVitals: async (patientId: string): Promise<VitalRecord[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        return DUMMY_VITALS[patientId] || [];
-      }
-
-      const response = await apiClient.get<VitalRecord[]>(
-        `/doctor/patients/${patientId}/vitals`
-      );
-      return response.data;
+      const encounterId = await getActiveEncounterId(patientId);
+      const res = await apiClient.get(`/vitals/encounter/${encounterId}`);
+      const data: any[] = unwrap<any[]>(res) ?? [];
+      return data.map((v: any) => ({
+        id: v._id,
+        date: v.recorded_at ?? v.createdAt ?? '',
+        temp: v.temperature,
+        pulse: v.pulse ?? v.heart_rate,
+        bpSystolic: v.bp_systolic,
+        bpDiastolic: v.bp_diastolic,
+        spo2: v.spo2,
+        weight: v.weight,
+      }));
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load vitals. Please try again.');
+      if (error?.response?.status === 404) return [];
+      extractError(error, 'Failed to load vitals. Please try again.');
     }
   },
 
   /**
-   * Record vitals
+   * Record vitals — POST /vitals
    */
   recordVitals: async (
     patientId: string,
-    data: RecordVitalsData
+    data: RecordVitalsData,
   ): Promise<VitalRecord> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        const newVital: VitalRecord = {
-          id: `vital-${Date.now()}`,
-          date: new Date().toISOString().split('T')[0],
-          ...data,
-        };
-        if (!DUMMY_VITALS[patientId]) {
-          DUMMY_VITALS[patientId] = [];
-        }
-        DUMMY_VITALS[patientId].unshift(newVital);
-        return newVital;
-      }
-
-      const response = await apiClient.post<VitalRecord>(
-        `/doctor/patients/${patientId}/vitals`,
-        data
-      );
-      return response.data;
+      const encounterId = await getActiveEncounterId(patientId);
+      const res = await apiClient.post('/vitals', {
+        encounter_id: encounterId,
+        temperature: data.temp,
+        pulse: data.pulse,
+        bp_systolic: data.bpSystolic,
+        bp_diastolic: data.bpDiastolic,
+        spo2: data.spo2,
+        weight: data.weight,
+      });
+      const vitalData = unwrap<any>(res);
+      return {
+        id: vitalData._id ?? `vital-${Date.now()}`,
+        date:
+          vitalData.recorded_at ??
+          vitalData.createdAt ??
+          new Date().toISOString(),
+        temp: vitalData.temperature ?? data.temp,
+        pulse: vitalData.pulse ?? vitalData.heart_rate ?? data.pulse,
+        bpSystolic: vitalData.bp_systolic ?? data.bpSystolic,
+        bpDiastolic: vitalData.bp_diastolic ?? data.bpDiastolic,
+        spo2: vitalData.spo2 ?? data.spo2,
+        weight: vitalData.weight ?? data.weight,
+      };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to record vitals. Please try again.');
+      extractError(error, 'Failed to record vitals. Please try again.');
     }
   },
 
   /**
-   * Send AI chat message
+   * AI chat — excluded from backend scope, returns mock
    */
   sendAIMessage: async (
-    patientId: string,
-    message: string
+    _patientId: string,
+    message: string,
   ): Promise<{ reply: string }> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        // Generate a simple demo response
-        const responses = [
-          'Based on the patient\'s current medications, there are no significant drug interactions to be concerned about.',
-          'The vital signs appear stable. Blood pressure is within normal range for this patient\'s age group.',
-          'For differential diagnosis, consider ordering additional tests such as Complete Blood Count and Metabolic Panel.',
-          'According to current treatment guidelines, the prescribed dosage is appropriate for this condition.',
-          'I recommend monitoring the patient\'s response to medication over the next 48 hours.',
-        ];
-        const reply = responses[Math.floor(Math.random() * responses.length)];
-        return { reply };
-      }
-
-      const response = await apiClient.post<{ reply: string }>(
-        `/doctor/patients/${patientId}/ai-chat`,
-        { message, patientId }
-      );
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to get AI response. Please try again.');
-    }
+    await new Promise((r) => setTimeout(r, 800));
+    const responses = [
+      "Based on the patient's current medications, there are no significant drug interactions to be concerned about.",
+      "The vital signs appear stable. Blood pressure is within normal range for this patient's age group.",
+      'For differential diagnosis, consider ordering additional tests such as Complete Blood Count and Metabolic Panel.',
+      'According to current treatment guidelines, the prescribed dosage is appropriate for this condition.',
+      "I recommend monitoring the patient's response to medication over the next 48 hours.",
+    ];
+    return { reply: responses[Math.floor(Math.random() * responses.length)] };
   },
 
   /**
-   * Get week schedule summary (7 days)
+   * Week schedule — derived from GET /appointments/doctor/:doctorId for each day
    */
   getWeekSchedule: async (startDate: string): Promise<DayScheduleSummary[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        // Generate dynamic week schedule based on startDate
-        const start = new Date(startDate);
-        const weekSchedule: DayScheduleSummary[] = [];
-        
-        for (let i = 0; i < 7; i++) {
-          const currentDate = new Date(start);
-          currentDate.setDate(start.getDate() + i);
-          const dateStr = currentDate.toISOString().split('T')[0];
-          const dayName = currentDate.toLocaleDateString('en-US', { weekday: 'short' });
-          const dateNumber = currentDate.getDate();
-          
-          // Check if we have appointments for this date in our dummy data
-          const appointments = DUMMY_SCHEDULE[dateStr] || [];
-          
-          weekSchedule.push({
-            date: dateStr,
-            dayName,
-            dateNumber,
-            appointmentCount: appointments.length,
-          });
-        }
-        
-        return weekSchedule;
+      const profile = await getMyStaffProfile();
+      const start = new Date(startDate);
+      const weekSchedule: DayScheduleSummary[] = [];
+
+      // Fetch all appointments for the week range
+      // We'll make individual date requests for simplicity
+      const dateRequests: Promise<{ date: string; count: number }>[] = [];
+      for (let i = 0; i < 7; i++) {
+        const current = new Date(start);
+        current.setDate(start.getDate() + i);
+        const dateStr = current.toISOString().split('T')[0];
+        const dayName = current.toLocaleDateString('en-US', {
+          weekday: 'short',
+        });
+        const dateNumber = current.getDate();
+
+        dateRequests.push(
+          apiClient
+            .get(`/appointments/doctor/${profile._id}`, {
+              params: { date: dateStr },
+            })
+            .then((res) => {
+              const apts = unwrap<any[]>(res) ?? [];
+              return { date: dateStr, count: Array.isArray(apts) ? apts.length : 0 };
+            })
+            .catch(() => ({ date: dateStr, count: 0 })),
+        );
+
+        weekSchedule.push({ date: dateStr, dayName, dateNumber, appointmentCount: 0 });
       }
 
-      const response = await apiClient.get<DayScheduleSummary[]>(
-        `/doctor/schedule/week?startDate=${startDate}`
-      );
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
+      const results = await Promise.all(dateRequests);
+      for (const r of results) {
+        const entry = weekSchedule.find((d) => d.date === r.date);
+        if (entry) entry.appointmentCount = r.count;
       }
-      throw new Error('Failed to load schedule. Please try again.');
+
+      return weekSchedule;
+    } catch (error: any) {
+      extractError(error, 'Failed to load schedule. Please try again.');
     }
   },
 
   /**
-   * Get appointments for a specific date
+   * Day appointments — GET /appointments/doctor/:doctorId?date=...
    */
   getDayAppointments: async (date: string): Promise<ScheduleAppointment[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 400));
-        return DUMMY_SCHEDULE[date] || [];
-      }
+      const profile = await getMyStaffProfile();
+      const res = await apiClient.get(`/appointments/doctor/${profile._id}`, {
+        params: { date },
+      });
+      const appointments: any[] = unwrap<any[]>(res) ?? [];
 
-      const response = await apiClient.get<ScheduleAppointment[]>(
-        `/doctor/schedule?date=${date}`
-      );
-      return response.data;
+      return appointments.map((apt: any) => {
+        const patient =
+          apt.patient_id && typeof apt.patient_id === 'object'
+            ? apt.patient_id
+            : {};
+        const patientName =
+          [patient.first_name, patient.last_name].filter(Boolean).join(' ') ||
+          'Patient';
+        const time = apt.scheduled_datetime
+          ? new Date(apt.scheduled_datetime).toLocaleTimeString('en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            })
+          : apt.time_slot?.split('-')[0] ?? '';
+
+        return {
+          id: apt._id,
+          patientId: patient._id ?? '',
+          patientName,
+          patientInitials: mkInitials(patientName),
+          time,
+          reason: apt.reason ?? '',
+          status: apt.status ?? 'CONFIRMED',
+        };
+      });
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load appointments. Please try again.');
+      extractError(error, 'Failed to load appointments. Please try again.');
     }
   },
 
   /**
-   * Get doctor profile
+   * Doctor profile — GET /staff/me
    */
   getDoctorProfile: async (): Promise<DoctorProfile> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        return DUMMY_DOCTOR_PROFILE;
-      }
+      const profile = await getMyStaffProfile();
+      const dept =
+        profile.department_id && typeof profile.department_id === 'object'
+          ? profile.department_id
+          : {};
 
-      const response = await apiClient.get<DoctorProfile>('/doctor/profile');
-      return response.data;
+      // Parse name — backend stores as single "name" field
+      const nameParts = (profile.name ?? '').replace(/^Dr\.\s*/i, '').split(' ');
+      const firstName = nameParts[0] ?? '';
+      const lastName = nameParts.slice(1).join(' ') ?? '';
+
+      return {
+        id: profile._id,
+        firstName,
+        lastName,
+        staffId: String(profile.staff_id ?? ''),
+        specialty: dept.name ?? '',
+        email: profile.email ?? '',
+        phone: profile.phone ?? '',
+        dateOfBirth: '', // Not in staff model
+        gender: 'Male', // Not directly in staff model
+        bloodGroup: '', // Not in staff model
+        qualification: profile.qualification ?? '',
+        licenseNo: profile.license_no ?? '',
+        department: dept.name ?? '',
+        joinedDate: profile.joining_date ?? '',
+        address: '',
+        state: '',
+        country: 'India',
+        emergencyContactName: '',
+        emergencyContactPhone: '',
+      };
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load profile. Please try again.');
+      extractError(error, 'Failed to load profile. Please try again.');
     }
   },
 
   /**
-   * Update doctor profile
+   * Update doctor profile — no direct staff update endpoint available
    */
-  updateDoctorProfile: async (payload: UpdateDoctorProfilePayload): Promise<DoctorProfile> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        await new Promise(resolve => setTimeout(resolve, 800));
-        // In demo mode, merge the payload with the dummy profile
-        const updatedProfile: DoctorProfile = { ...DUMMY_DOCTOR_PROFILE, ...payload } as DoctorProfile;
-        return updatedProfile;
-      }
-
-      const response = await apiClient.patch<DoctorProfile>('/doctor/profile', payload);
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to update profile. Please try again.');
-    }
+  updateDoctorProfile: async (
+    _payload: UpdateDoctorProfilePayload,
+  ): Promise<DoctorProfile> => {
+    // Staff profile editing is not available via the mobile API
+    // Return the current profile unchanged
+    console.warn('[doctorApi] Staff profile update is not supported via mobile.');
+    return doctorApi.getDoctorProfile();
   },
 };

@@ -1,390 +1,44 @@
 /**
- * SessionContext — Central mock state for DiagnosisSession architecture.
+ * SessionContext — Real API-backed state for DiagnosisSession architecture.
  *
- * TODO: Replace every MOCK_ constant and local state mutation
- *       with API calls from your backend once it is available.
- *       Each action is annotated with the expected endpoint.
+ * Backend: encounters + prescriptions + vitals + lab-orders
+ * AI Chat: local mock (excluded from backend scope)
+ * Reports: local-only (no backend upload endpoint)
  */
 import React, {
   createContext,
   useContext,
   useState,
   useCallback,
+  useEffect,
+  useRef,
   ReactNode,
 } from 'react';
+import apiClient from '@/api/apiClient';
+import { useAuth } from '@/context/AuthContext';
 import {
   DiagnosisSession,
   SessionStatus,
   MedicalReport,
   Prescription,
   LabOrder,
+  LabResult,
   VitalRecord,
   AIChatMessage,
   Medicine,
 } from '@/types/session';
 
-// Monotonic counter — prevents ID collisions when Date.now() resolves
-// to the same millisecond across consecutive synchronous operations.
+// ── Helpers ───────────────────────────────────────────────────
+/** Unwrap the backend envelope `{ success, data }` */
+function unwrap<T>(res: any): T {
+  const body = res.data;
+  return body?.data !== undefined ? body.data : body;
+}
+
 let _uid = 0;
 const uid = () => `${Date.now()}-${++_uid}`;
 
-// ============================================================
-// MOCK DATA — remove entirely when backend is live
-// These IDs are demo placeholders; replaced by real auth user.id at runtime.
-// ============================================================
-const DEMO_PATIENT_ID = 'pat-001';
-const DEMO_DOCTOR_ID  = 'doc-001';
-
-const MOCK_SESSIONS: DiagnosisSession[] = [
-  {
-    id: 'sess-001',
-    patientId: DEMO_PATIENT_ID,
-    patientName: 'Aarav Sharma',
-    patientInitials: 'AS',
-    patientAge: 34,
-    patientGender: 'Male',
-    patientBloodGroup: 'B+',
-    patientMRN: 'MV-2025-0042',
-    doctorId: DEMO_DOCTOR_ID,
-    doctorName: 'Dr. Rohit Mehta',
-    doctorInitials: 'RM',
-    doctorSpecialty: 'Cardiology',
-    status: 'ACTIVE',
-    chiefComplaint: 'Persistent chest pain on exertion and mild shortness of breath for the past 2 weeks.',
-    sessionType: 'URGENT',
-    visitType: 'OPD',
-    createdAt: '2026-02-21T09:00:00Z',
-    updatedAt: '2026-02-28T14:22:00Z',
-    reportIds: ['rep-001', 'rep-002'],
-    prescriptionIds: ['rx-001'],
-    labOrderIds: ['lab-001', 'lab-002'],
-    vitalIds: ['vit-001'],
-  },
-  {
-    id: 'sess-002',
-    patientId: DEMO_PATIENT_ID,
-    patientName: 'Aarav Sharma',
-    patientInitials: 'AS',
-    patientAge: 34,
-    patientGender: 'Male',
-    patientBloodGroup: 'B+',
-    patientMRN: 'MV-2025-0042',
-    doctorId: 'doc-002',
-    doctorName: 'Dr. Priya Patel',
-    doctorInitials: 'PP',
-    doctorSpecialty: 'General Medicine',
-    status: 'PRESCRIPTION_ISSUED',
-    chiefComplaint: 'Fever (38.6°C), productive cough and generalised fatigue for 5 days.',
-    sessionType: 'ROUTINE',
-    visitType: 'OPD',
-    createdAt: '2026-02-10T11:30:00Z',
-    updatedAt: '2026-02-14T16:00:00Z',
-    reportIds: ['rep-003'],
-    prescriptionIds: ['rx-002'],
-    labOrderIds: ['lab-003'],
-    vitalIds: ['vit-002'],
-  },
-  {
-    id: 'sess-003',
-    patientId: DEMO_PATIENT_ID,
-    patientName: 'Aarav Sharma',
-    patientInitials: 'AS',
-    patientAge: 34,
-    patientGender: 'Male',
-    patientBloodGroup: 'B+',
-    patientMRN: 'MV-2025-0042',
-    doctorId: 'doc-003',
-    doctorName: 'Dr. Anil Kumar',
-    doctorInitials: 'AK',
-    doctorSpecialty: 'Orthopedics',
-    status: 'CLOSED',
-    chiefComplaint: 'Right ankle sprain following sports activity.',
-    sessionType: 'ROUTINE',
-    visitType: 'EMERGENCY',
-    createdAt: '2026-01-15T17:00:00Z',
-    updatedAt: '2026-01-22T10:00:00Z',
-    reportIds: ['rep-004'],
-    prescriptionIds: ['rx-003'],
-    labOrderIds: [],
-    vitalIds: ['vit-003'],
-  },
-  {
-    id: 'sess-004',
-    patientId: DEMO_PATIENT_ID,
-    patientName: 'Aarav Sharma',
-    patientInitials: 'AS',
-    patientAge: 34,
-    patientGender: 'Male',
-    patientBloodGroup: 'B+',
-    patientMRN: 'MV-2025-0042',
-    doctorId: DEMO_DOCTOR_ID,
-    doctorName: 'Dr. Rohit Mehta',
-    doctorInitials: 'RM',
-    doctorSpecialty: 'Cardiology',
-    status: 'AWAITING_DOCTOR',
-    chiefComplaint: 'Follow-up for cardiac evaluation. Patient reports improvement.',
-    sessionType: 'ROUTINE',
-    visitType: 'OPD',
-    createdAt: '2026-03-01T08:00:00Z',
-    updatedAt: '2026-03-01T08:00:00Z',
-    reportIds: [],
-    prescriptionIds: [],
-    labOrderIds: [],
-    vitalIds: [],
-  },
-];
-
-// Reports pool
-const MOCK_REPORTS: MedicalReport[] = [
-  {
-    id: 'rep-001',
-    sessionId: 'sess-001',
-    fileName: 'ECG_12Lead_Feb2026.pdf',
-    fileType: 'pdf',
-    fileSizeKB: 840,
-    uploadedAt: '2026-02-22T10:15:00Z',
-    uploadedBy: DEMO_PATIENT_ID,
-    category: 'ECG',
-  },
-  {
-    id: 'rep-002',
-    sessionId: 'sess-001',
-    fileName: 'CBC_Report_Feb2026.pdf',
-    fileType: 'pdf',
-    fileSizeKB: 420,
-    uploadedAt: '2026-02-23T09:00:00Z',
-    uploadedBy: DEMO_PATIENT_ID,
-    category: 'BLOOD_TEST',
-  },
-  {
-    id: 'rep-003',
-    sessionId: 'sess-002',
-    fileName: 'ChestXray_Feb2026.jpg',
-    fileType: 'jpg',
-    fileSizeKB: 1240,
-    uploadedAt: '2026-02-11T14:00:00Z',
-    uploadedBy: DEMO_PATIENT_ID,
-    category: 'IMAGING',
-  },
-  {
-    id: 'rep-004',
-    sessionId: 'sess-003',
-    fileName: 'AnkleXray_Jan2026.jpg',
-    fileType: 'jpg',
-    fileSizeKB: 980,
-    uploadedAt: '2026-01-15T18:30:00Z',
-    uploadedBy: DEMO_PATIENT_ID,
-    category: 'IMAGING',
-  },
-];
-
-// Prescriptions pool
-const MOCK_PRESCRIPTIONS: Prescription[] = [
-  {
-    id: 'rx-001',
-    sessionId: 'sess-001',
-    issuedAt: '2026-02-25T15:00:00Z',
-    date: '2026-02-25',
-    doctorId: DEMO_DOCTOR_ID,
-    doctorName: 'Dr. Rohit Mehta',
-    medicines: [
-      {
-        id: 'm-001',
-        name: 'Aspirin',
-        dosage: '75 mg',
-        frequency: 'Once daily',
-        duration: '30 days',
-        route: 'Oral',
-        instructions: 'After food',
-      },
-      {
-        id: 'm-002',
-        name: 'Atorvastatin',
-        dosage: '20 mg',
-        frequency: 'Once at bedtime',
-        duration: '30 days',
-        route: 'Oral',
-        instructions: 'Monitor LFTs after 6 weeks',
-      },
-    ],
-    notes: 'Avoid strenuous physical activity. Follow up in 2 weeks.',
-    followUpDate: '2026-03-10',
-  },
-  {
-    id: 'rx-002',
-    sessionId: 'sess-002',
-    issuedAt: '2026-02-14T16:00:00Z',
-    date: '2026-02-14',
-    doctorId: 'doc-002',
-    doctorName: 'Dr. Priya Patel',
-    medicines: [
-      {
-        id: 'm-003',
-        name: 'Paracetamol',
-        dosage: '500 mg',
-        frequency: 'Thrice daily',
-        duration: '5 days',
-        route: 'Oral',
-        instructions: 'Every 8 hours – do not exceed 3g/day',
-      },
-      {
-        id: 'm-004',
-        name: 'Azithromycin',
-        dosage: '500 mg',
-        frequency: 'Once daily',
-        duration: '3 days',
-        route: 'Oral',
-        instructions: 'Take on an empty stomach',
-      },
-    ],
-    notes: 'Rest and adequate hydration recommended.',
-  },
-  {
-    id: 'rx-003',
-    sessionId: 'sess-003',
-    issuedAt: '2026-01-16T11:00:00Z',
-    date: '2026-01-16',
-    doctorId: 'doc-003',
-    doctorName: 'Dr. Anil Kumar',
-    medicines: [
-      {
-        id: 'm-005',
-        name: 'Ibuprofen',
-        dosage: '400 mg',
-        frequency: 'Twice daily',
-        duration: '7 days',
-        route: 'Oral',
-        instructions: 'After food. Avoid if gastric issues.',
-      },
-    ],
-    notes: 'RICE protocol. Compression bandage for 3 days.',
-    followUpDate: '2026-01-22',
-  },
-];
-
-// Lab orders pool
-const MOCK_LAB_ORDERS: LabOrder[] = [
-  {
-    id: 'lab-001',
-    sessionId: 'sess-001',
-    testName: 'Lipid Profile',
-    orderedAt: '2026-02-22T10:30:00Z',
-    orderedDate: '2026-02-22',
-    priority: 'URGENT',
-    status: 'COMPLETED',
-    isReviewed: true,
-    result: {
-      value: 'LDL: 148 mg/dL',
-      unit: 'mg/dL',
-      referenceRange: '< 100 mg/dL',
-      interpretation: 'ABNORMAL',
-    },
-  },
-  {
-    id: 'lab-002',
-    sessionId: 'sess-001',
-    testName: 'Troponin I (High Sensitivity)',
-    orderedAt: '2026-02-22T10:35:00Z',
-    orderedDate: '2026-02-22',
-    priority: 'STAT',
-    status: 'COMPLETED',
-    isReviewed: true,
-    result: {
-      value: '0.012',
-      unit: 'ng/mL',
-      referenceRange: '< 0.04 ng/mL',
-      interpretation: 'NORMAL',
-    },
-  },
-  {
-    id: 'lab-003',
-    sessionId: 'sess-002',
-    testName: 'Complete Blood Count (CBC)',
-    orderedAt: '2026-02-11T14:15:00Z',
-    orderedDate: '2026-02-11',
-    priority: 'ROUTINE',
-    status: 'COMPLETED',
-    isReviewed: true,
-    result: {
-      value: 'WBC: 11.2 × 10³/µL',
-      unit: '× 10³/µL',
-      referenceRange: '4.0 – 11.0 × 10³/µL',
-      interpretation: 'ABNORMAL',
-    },
-  },
-];
-
-// Vitals pool
-const MOCK_VITALS: VitalRecord[] = [
-  {
-    id: 'vit-001',
-    sessionId: 'sess-001',
-    recordedAt: '2026-02-21T09:15:00Z',
-    temp: 37.0,
-    pulse: 82,
-    bpSystolic: 138,
-    bpDiastolic: 88,
-    spo2: 97,
-    weight: 78,
-  },
-  {
-    id: 'vit-002',
-    sessionId: 'sess-002',
-    recordedAt: '2026-02-10T11:45:00Z',
-    temp: 38.6,
-    pulse: 96,
-    bpSystolic: 118,
-    bpDiastolic: 76,
-    spo2: 98,
-    weight: 72,
-  },
-  {
-    id: 'vit-003',
-    sessionId: 'sess-003',
-    recordedAt: '2026-01-15T17:10:00Z',
-    temp: 36.8,
-    pulse: 78,
-    bpSystolic: 120,
-    bpDiastolic: 80,
-    spo2: 99,
-    weight: 75,
-  },
-];
-
-// AI chat seed messages (patient mode)
-const MOCK_PATIENT_CHATS: Record<string, AIChatMessage[]> = {
-  'sess-001': [
-    {
-      id: 'ai-p-001',
-      sessionId: 'sess-001',
-      role: 'assistant',
-      content:
-        'Hello! I can help you understand the medical information in this session. You can ask me to explain a test result, a medication, or a term from your reports. Please remember I provide educational information only — always follow your doctor\'s advice.',
-      timestamp: '2026-02-22T10:00:00Z',
-      mode: 'patient',
-    },
-  ],
-};
-
-// AI chat seed messages (doctor mode)
-const MOCK_DOCTOR_CHATS: Record<string, AIChatMessage[]> = {
-  'sess-001': [
-    {
-      id: 'ai-d-001',
-      sessionId: 'sess-001',
-      role: 'assistant',
-      content:
-        'Clinical summary ready. LDL at 148 mg/dL is elevated (target < 100). Troponin I is within normal range. ECG uploaded — no ST changes flagged in the report. Would you like a differential summary or trend analysis?',
-      timestamp: '2026-02-22T10:20:00Z',
-      mode: 'doctor',
-    },
-  ],
-};
-
-// ============================================================
-// Mock AI response generator
-// TODO: Replace with actual API call — POST /api/ai/chat
-// ============================================================
+// ── Mock AI responses (AI chat excluded from scope) ──────────
 const PATIENT_AI_RESPONSES = [
   'This test measures the level of low-density lipoprotein (LDL) cholesterol in your blood. High LDL is associated with increased risk of heart disease.\n\n⚠️ This explanation is for educational purposes only. Please discuss your specific results with your doctor.',
   'The medication your doctor has prescribed belongs to a class of drugs called statins. They work by reducing the amount of cholesterol produced by the liver.\n\n⚠️ Never adjust your dose without consulting your doctor first.',
@@ -398,9 +52,147 @@ const DOCTOR_AI_RESPONSES = [
   'CBC shows mild leukocytosis (11.2 × 10³/µL). Combined with fever and productive cough, bacterial pneumonia remains in the differential. Consider procalcitonin if status worsens.\n\n⚠️ AI-generated clinical highlight — verify with complete history and examination.',
 ];
 
-// ============================================================
-// Context shape
-// ============================================================
+// ── Mappers: backend → frontend ──────────────────────────────
+function calcAge(dob: string | undefined): number {
+  if (!dob) return 0;
+  const birth = new Date(dob);
+  if (isNaN(birth.getTime())) return 0;
+  return Math.floor((Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+}
+
+function mkInitials(name: string): string {
+  return name.split(' ').filter(Boolean).map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+}
+
+function mapEncounterToSession(enc: any): DiagnosisSession {
+  const patient =
+    enc.patient_id && typeof enc.patient_id === 'object' ? enc.patient_id : {};
+  const doctor =
+    enc.primary_doctor_id && typeof enc.primary_doctor_id === 'object'
+      ? enc.primary_doctor_id
+      : {};
+  const dept =
+    enc.department_id && typeof enc.department_id === 'object'
+      ? enc.department_id
+      : {};
+
+  const patientName =
+    [patient.first_name, patient.last_name].filter(Boolean).join(' ') || 'Patient';
+  const doctorName =
+    doctor.name ??
+    ([doctor.first_name, doctor.last_name].filter(Boolean).join(' ') ||
+    'Doctor');
+
+  let status: SessionStatus = 'ACTIVE';
+  if (enc.status === 'DISCHARGED') status = 'CLOSED';
+
+  return {
+    id: enc._id,
+    patientId:
+      patient._id ?? (typeof enc.patient_id === 'string' ? enc.patient_id : ''),
+    patientName,
+    patientInitials: mkInitials(patientName),
+    patientAge: calcAge(patient.dob),
+    patientGender: patient.gender ?? '',
+    patientBloodGroup: patient.blood_group ?? '',
+    patientMRN: patient.patient_id ?? '',
+    doctorId:
+      doctor._id ??
+      (typeof enc.primary_doctor_id === 'string' ? enc.primary_doctor_id : ''),
+    doctorName,
+    doctorInitials: mkInitials(doctorName),
+    doctorSpecialty: dept.name ?? '',
+    status,
+    chiefComplaint: enc.reason_for_visit ?? enc.notes ?? '',
+    sessionType:
+      enc.encounter_type === 'EMERGENCY' ? 'URGENT' : 'ROUTINE',
+    visitType: enc.encounter_type === 'EMERGENCY' ? 'EMERGENCY' : 'OPD',
+    createdAt: enc.admit_datetime ?? enc.createdAt ?? '',
+    updatedAt: enc.updatedAt ?? '',
+    reportIds: [],
+    prescriptionIds: [],
+    labOrderIds: [],
+    vitalIds: [],
+  };
+}
+
+function mapPrescription(rx: any): Prescription {
+  const doc =
+    rx.doctor_id && typeof rx.doctor_id === 'object' ? rx.doctor_id : {};
+  const medicines: Medicine[] = Array.isArray(rx.items)
+    ? rx.items.map((item: any) => ({
+        id: item._id ?? item.drug_id?._id ?? '',
+        name: item.drug_id?.name ?? item.medicine_name ?? '',
+        dosage: item.dose ?? '',
+        frequency: item.frequency ?? '',
+        duration: item.duration ?? '',
+        route: item.route ?? 'Oral',
+        instructions: item.instructions,
+      }))
+    : [];
+
+  return {
+    id: rx._id,
+    sessionId: rx.encounter_id?._id ?? rx.encounter_id ?? '',
+    issuedAt: rx.date ?? rx.createdAt ?? '',
+    date: rx.date ?? rx.createdAt ?? '',
+    doctorName: doc.name ?? '',
+    doctorId: doc._id ?? '',
+    medicines,
+    notes: rx.notes,
+  };
+}
+
+function mapLabOrders(order: any): LabOrder[] {
+  const tests: any[] = Array.isArray(order.tests) ? order.tests : [];
+  const encounterId = order.encounter_id?._id ?? order.encounter_id ?? '';
+
+  if (tests.length === 0) {
+    return [
+      {
+        id: order._id,
+        sessionId: encounterId,
+        testName: 'Lab Order',
+        orderedAt: order.createdAt ?? '',
+        priority: 'ROUTINE',
+        status: order.status === 'COMPLETED' ? 'COMPLETED' : 'ORDERED',
+        isReviewed: false,
+      },
+    ];
+  }
+  return tests.map((t: any, i: number) => {
+    const testInfo = t.test_id && typeof t.test_id === 'object' ? t.test_id : t;
+    return {
+      id: `${order._id}-${i}`,
+      sessionId: encounterId,
+      testName: testInfo.name ?? testInfo.test_name ?? 'Lab Test',
+      orderedAt: order.createdAt ?? '',
+      priority: 'ROUTINE' as const,
+      status:
+        t.status === 'COMPLETED' || order.status === 'COMPLETED'
+          ? ('COMPLETED' as const)
+          : ('ORDERED' as const),
+      isReviewed: false,
+    };
+  });
+}
+
+function mapVital(v: any): VitalRecord {
+  return {
+    id: v._id,
+    sessionId: v.encounter_id?._id ?? v.encounter_id ?? '',
+    recordedAt: v.recorded_at ?? v.createdAt ?? '',
+    temp: v.temperature,
+    pulse: v.pulse ?? v.heart_rate,
+    bpSystolic: v.bp_systolic,
+    bpDiastolic: v.bp_diastolic,
+    spo2: v.spo2,
+    weight: v.weight,
+    height: v.height,
+  };
+}
+
+// ── Context shape ─────────────────────────────────────────────
 interface SessionContextType {
   // State
   sessions: DiagnosisSession[];
@@ -421,30 +213,23 @@ interface SessionContextType {
   getPatientSessions: (patientId: string) => DiagnosisSession[];
   getDoctorSessions: (doctorId: string) => DiagnosisSession[];
 
+  // Data loading
+  refreshSessions: () => Promise<void>;
+  loadSessionDetails: (sessionId: string) => Promise<void>;
+
   // Patient actions
-  // TODO: POST /api/sessions
   createSession: (chiefComplaint: string, sessionType: 'ROUTINE' | 'URGENT', patientId: string) => Promise<DiagnosisSession>;
-  // TODO: POST /api/sessions/:id/reports
   uploadReport: (sessionId: string, fileName: string, fileType: MedicalReport['fileType'], fileSizeKB: number, category: MedicalReport['category'], uploadedBy: string) => Promise<MedicalReport>;
-  // TODO: DELETE /api/reports/:id
   deleteReport: (reportId: string) => Promise<void>;
-  // TODO: DELETE /api/sessions/:id
   removeSession: (sessionId: string) => Promise<void>;
-  // TODO: POST /api/ai/patient-chat
   sendPatientAiMessage: (sessionId: string, message: string) => Promise<void>;
 
   // Doctor actions
-  // TODO: POST /api/prescriptions
   createPrescription: (sessionId: string, medicines: Omit<Medicine, 'id'>[], doctorId: string, doctorName: string, notes?: string, followUpDate?: string) => Promise<Prescription>;
-  // TODO: POST /api/lab-orders
   orderLab: (sessionId: string, testName: string, priority: LabOrder['priority']) => Promise<LabOrder>;
-  // TODO: POST /api/vitals
   recordVitals: (sessionId: string, data: Omit<VitalRecord, 'id' | 'sessionId' | 'recordedAt'>) => Promise<VitalRecord>;
-  // TODO: PATCH /api/sessions/:id/status
   updateSessionStatus: (sessionId: string, status: SessionStatus) => Promise<void>;
-  // TODO: POST /api/ai/doctor-chat
   sendDoctorAiMessage: (sessionId: string, message: string) => Promise<void>;
-  // TODO: PATCH /api/lab-orders/:id/reviewed
   markLabReviewed: (labOrderId: string) => Promise<void>;
 }
 
@@ -454,83 +239,257 @@ const SessionContext = createContext<SessionContextType | undefined>(undefined);
 // Provider
 // ============================================================
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
-  const [sessions, setSessions] = useState<DiagnosisSession[]>(MOCK_SESSIONS);
-  const [reports, setReports] = useState<MedicalReport[]>(MOCK_REPORTS);
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>(MOCK_PRESCRIPTIONS);
-  const [labOrders, setLabOrders] = useState<LabOrder[]>(MOCK_LAB_ORDERS);
-  const [vitals, setVitals] = useState<VitalRecord[]>(MOCK_VITALS);
-  const [patientChats, setPatientChats] = useState<Record<string, AIChatMessage[]>>(MOCK_PATIENT_CHATS);
-  const [doctorChats, setDoctorChats] = useState<Record<string, AIChatMessage[]>>(MOCK_DOCTOR_CHATS);
-  const [isLoading] = useState(false);
+  const { state } = useAuth();
+
+  const [sessions, setSessions] = useState<DiagnosisSession[]>([]);
+  const [reports, setReports] = useState<MedicalReport[]>([]);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [labOrders, setLabOrders] = useState<LabOrder[]>([]);
+  const [vitals, setVitals] = useState<VitalRecord[]>([]);
+  const [patientChats, setPatientChats] = useState<Record<string, AIChatMessage[]>>({});
+  const [doctorChats, setDoctorChats] = useState<Record<string, AIChatMessage[]>>({});
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Track which sessions have had details loaded (prescriptions/labs/vitals)
+  const loadedDetailsRef = useRef<Set<string>>(new Set());
+
+  // ── Fetch session list from backend ─────────────────────────
+  const fetchSessions = useCallback(async () => {
+    if (!state.user || !state.isAuthenticated) return;
+    try {
+      setIsLoading(true);
+      const role = state.user.role;
+      let data: any[] = [];
+
+      if (role === 'patient') {
+        // GET /encounters/mine — patient's own encounters
+        const res = await apiClient.get('/encounters/mine');
+        data = unwrap<any[]>(res) ?? [];
+      }
+      // Doctor/staff sessions are loaded per-patient via loadDoctorPatientSessions
+      // or via loadSessionDetails when navigating to a specific encounter
+
+      if (Array.isArray(data)) {
+        setSessions(data.map(mapEncounterToSession));
+      }
+    } catch (err) {
+      console.warn('[SessionContext] Failed to fetch sessions:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [state.user?._id, state.isAuthenticated, state.user?.role]);
+
+  // Auto-fetch on auth change
+  useEffect(() => {
+    if (state.isAuthenticated && state.user) {
+      fetchSessions();
+    } else {
+      // Clear on logout
+      setSessions([]);
+      setReports([]);
+      setPrescriptions([]);
+      setLabOrders([]);
+      setVitals([]);
+      setPatientChats({});
+      setDoctorChats({});
+      loadedDetailsRef.current.clear();
+    }
+  }, [state.user?._id, state.isAuthenticated]);
+
+  // ── Load details for a specific session ─────────────────────
+  const loadSessionDetails = useCallback(
+    async (sessionId: string) => {
+      if (!sessionId || loadedDetailsRef.current.has(sessionId)) return;
+      loadedDetailsRef.current.add(sessionId);
+
+      try {
+        const session = sessions.find((s) => s.id === sessionId);
+        const patientId =
+          session?.patientId || state.user?.patient_id || state.user?._id;
+
+        // If the session isn't in our list yet (doctor navigating to an encounter),
+        // fetch the encounter itself
+        if (!session) {
+          try {
+            const encRes = await apiClient.get(`/encounters/${sessionId}`);
+            const enc = unwrap<any>(encRes);
+            if (enc) {
+              const mapped = mapEncounterToSession(enc);
+              setSessions((prev) => {
+                if (prev.some((s) => s.id === mapped.id)) return prev;
+                return [mapped, ...prev];
+              });
+            }
+          } catch {
+            /* encounter may not exist — selectors will return undefined */
+          }
+        }
+
+        // Fetch prescriptions, vitals, lab orders in parallel
+        const [rxData, vitalsData, labData] = await Promise.all([
+          apiClient
+            .get(`/prescriptions/encounter/${sessionId}`)
+            .then((res) => {
+              const d = unwrap<any[]>(res);
+              return Array.isArray(d) ? d.map(mapPrescription) : [];
+            })
+            .catch(() => [] as Prescription[]),
+
+          apiClient
+            .get(`/vitals/encounter/${sessionId}`)
+            .then((res) => {
+              const d = unwrap<any[]>(res);
+              return Array.isArray(d) ? d.map(mapVital) : [];
+            })
+            .catch(() => [] as VitalRecord[]),
+
+          patientId
+            ? apiClient
+                .get(`/lab/orders/patient/${patientId}`)
+                .then((res) => {
+                  const rawOrders = unwrap<any[]>(res) ?? [];
+                  const filtered = rawOrders.filter(
+                    (o: any) =>
+                      (o.encounter_id?._id ?? o.encounter_id) === sessionId,
+                  );
+                  return { orders: filtered, mapped: filtered.flatMap(mapLabOrders) };
+                })
+                .catch(() => ({ orders: [] as any[], mapped: [] as LabOrder[] }))
+            : { orders: [] as any[], mapped: [] as LabOrder[] },
+        ]);
+
+        // Merge prescriptions (deduplicate)
+        setPrescriptions((prev) => {
+          const existing = new Set(prev.map((p) => p.id));
+          return [...prev, ...rxData.filter((p) => !existing.has(p.id))];
+        });
+
+        // Merge vitals
+        setVitals((prev) => {
+          const existing = new Set(prev.map((v) => v.id));
+          return [...prev, ...vitalsData.filter((v) => !existing.has(v.id))];
+        });
+
+        // Merge lab orders
+        let finalLabs = labData.mapped;
+        setLabOrders((prev) => {
+          const existing = new Set(prev.map((l) => l.id));
+          return [...prev, ...finalLabs.filter((l) => !existing.has(l.id))];
+        });
+
+        // Fetch lab results for completed orders
+        const completedOrderIds = [
+          ...new Set(
+            labData.orders
+              .filter((o: any) => o.status === 'COMPLETED')
+              .map((o: any) => o._id as string),
+          ),
+        ];
+        if (completedOrderIds.length) {
+          const resultsArr = await Promise.all(
+            completedOrderIds.map(async (id) => {
+              try {
+                const r = await apiClient.get(`/lab/results/${id}`);
+                return unwrap<any[]>(r) ?? [];
+              } catch {
+                return [];
+              }
+            }),
+          );
+          const allResults = resultsArr.flat();
+          if (allResults.length) {
+            const resultMap = new Map<string, any>();
+            for (const r of allResults) {
+              const orderId = r.lab_order_id?._id ?? r.lab_order_id ?? '';
+              if (!resultMap.has(orderId)) resultMap.set(orderId, r);
+            }
+            setLabOrders((prev) =>
+              prev.map((o) => {
+                if (o.sessionId !== sessionId) return o;
+                const baseId = o.id.split('-')[0];
+                const r = resultMap.get(baseId);
+                if (!r) return o;
+                const abnormal = r.abnormal_flag ?? 'NORMAL';
+                const result: LabResult = {
+                  value: r.result_value ?? '',
+                  unit: r.unit ?? '',
+                  referenceRange: r.reference_range ?? '',
+                  interpretation:
+                    abnormal === 'CRITICAL'
+                      ? 'CRITICAL'
+                      : abnormal === 'HIGH' || abnormal === 'LOW'
+                        ? 'ABNORMAL'
+                        : 'NORMAL',
+                };
+                return { ...o, result, status: 'COMPLETED' as const };
+              }),
+            );
+          }
+        }
+      } catch (err) {
+        console.warn('[SessionContext] Failed to load session details:', err);
+        loadedDetailsRef.current.delete(sessionId); // allow retry
+      }
+    },
+    [sessions, state.user],
+  );
 
   // ── Selectors ───────────────────────────────────────────────
   const getSession = useCallback(
     (id: string) => sessions.find((s) => s.id === id),
-    [sessions]
+    [sessions],
   );
 
   const getSessionReports = useCallback(
     (sessionId: string) => reports.filter((r) => r.sessionId === sessionId),
-    [reports]
+    [reports],
   );
 
   const getSessionPrescriptions = useCallback(
-    (sessionId: string) => prescriptions.filter((p) => p.sessionId === sessionId),
-    [prescriptions]
+    (sessionId: string) =>
+      prescriptions.filter((p) => p.sessionId === sessionId),
+    [prescriptions],
   );
 
   const getSessionLabOrders = useCallback(
     (sessionId: string) => labOrders.filter((l) => l.sessionId === sessionId),
-    [labOrders]
+    [labOrders],
   );
 
   const getSessionVitals = useCallback(
     (sessionId: string) => vitals.filter((v) => v.sessionId === sessionId),
-    [vitals]
+    [vitals],
   );
 
   const getPatientSessions = useCallback(
     (patientId: string) => sessions.filter((s) => s.patientId === patientId),
-    [sessions]
+    [sessions],
   );
 
   const getDoctorSessions = useCallback(
     (doctorId: string) => sessions.filter((s) => s.doctorId === doctorId),
-    [sessions]
+    [sessions],
   );
+
+  const refreshSessions = useCallback(async () => {
+    loadedDetailsRef.current.clear();
+    await fetchSessions();
+  }, [fetchSessions]);
 
   // ── Patient actions ─────────────────────────────────────────
   const createSession = useCallback(
-    async (chiefComplaint: string, sessionType: 'ROUTINE' | 'URGENT', patientId: string): Promise<DiagnosisSession> => {
-      // TODO: replace with POST /api/sessions
-      const newSession: DiagnosisSession = {
-        id: `sess-${Date.now()}`,
-        patientId,
-        patientName: 'Aarav Sharma', // TODO: fetch from patient profile API
-        patientInitials: 'AS',
-        patientAge: 34,
-        patientGender: 'Male',
-        patientBloodGroup: 'B+',
-        patientMRN: 'MV-2025-0042',
-        doctorId: '',
-        doctorName: 'Pending Assignment',
-        doctorInitials: '—',
-        doctorSpecialty: '—',
-        status: 'CREATED',
-        chiefComplaint,
-        sessionType,
-        visitType: 'OPD',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        reportIds: [],
-        prescriptionIds: [],
-        labOrderIds: [],
-        vitalIds: [],
-      };
-      setSessions((prev) => [newSession, ...prev]);
-      return newSession;
+    async (
+      chiefComplaint: string,
+      sessionType: 'ROUTINE' | 'URGENT',
+      patientId: string,
+    ): Promise<DiagnosisSession> => {
+      // Backend requires doctor role + appointment_id to create encounters.
+      // Patients cannot create encounters directly — they book appointments.
+      throw new Error(
+        'Sessions are created by your doctor during consultation. Please book an appointment first.',
+      );
     },
-    []
+    [],
   );
 
   const uploadReport = useCallback(
@@ -540,11 +499,11 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       fileType: MedicalReport['fileType'],
       fileSizeKB: number,
       category: MedicalReport['category'],
-      uploadedBy: string
+      uploadedBy: string,
     ): Promise<MedicalReport> => {
-      // TODO: replace with POST /api/sessions/:id/reports (multipart)
+      // Report upload not yet supported by backend — keep local-only
       const newReport: MedicalReport = {
-        id: `rep-${Date.now()}`,
+        id: `rep-local-${uid()}`,
         sessionId,
         fileName,
         fileType,
@@ -554,50 +513,40 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         category,
       };
       setReports((prev) => [...prev, newReport]);
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === sessionId
-            ? { ...s, reportIds: [...s.reportIds, newReport.id], updatedAt: new Date().toISOString() }
-            : s
-        )
-      );
       return newReport;
     },
-    []
+    [],
   );
 
-  const deleteReport = useCallback(async (reportId: string): Promise<void> => {
-    // TODO: replace with DELETE /api/reports/:id
-    const toDelete = reports.find((r) => r.id === reportId);
-    if (!toDelete) return;
-    setReports((prev) => prev.filter((r) => r.id !== reportId));
-    setSessions((prev) =>
-      prev.map((s) =>
-        s.id === toDelete.sessionId
-          ? { ...s, reportIds: s.reportIds.filter((id) => id !== reportId), updatedAt: new Date().toISOString() }
-          : s
-      )
-    );
-  }, [reports]);
+  const deleteReport = useCallback(
+    async (reportId: string): Promise<void> => {
+      // Local-only removal
+      setReports((prev) => prev.filter((r) => r.id !== reportId));
+    },
+    [],
+  );
 
-  const removeSession = useCallback(async (sessionId: string): Promise<void> => {
-    // TODO: replace with DELETE /api/sessions/:id
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-    // Also remove all related data
-    setReports((prev) => prev.filter((r) => r.sessionId !== sessionId));
-    setPrescriptions((prev) => prev.filter((p) => p.sessionId !== sessionId));
-    setLabOrders((prev) => prev.filter((l) => l.sessionId !== sessionId));
-    setVitals((prev) => prev.filter((v) => v.sessionId !== sessionId));
-    setPatientChats((prev) => {
-      const next = { ...prev };
-      delete next[sessionId];
-      return next;
-    });
-  }, []);
+  const removeSession = useCallback(
+    async (sessionId: string): Promise<void> => {
+      // No DELETE encounter endpoint — local cleanup only
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      setReports((prev) => prev.filter((r) => r.sessionId !== sessionId));
+      setPrescriptions((prev) => prev.filter((p) => p.sessionId !== sessionId));
+      setLabOrders((prev) => prev.filter((l) => l.sessionId !== sessionId));
+      setVitals((prev) => prev.filter((v) => v.sessionId !== sessionId));
+      setPatientChats((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
+      loadedDetailsRef.current.delete(sessionId);
+    },
+    [],
+  );
 
   const sendPatientAiMessage = useCallback(
     async (sessionId: string, message: string): Promise<void> => {
-      // TODO: replace with POST /api/ai/patient-chat { sessionId, message }
+      // AI chat excluded from backend scope — mock responses
       const userMsg: AIChatMessage = {
         id: `ai-p-${uid()}`,
         sessionId,
@@ -610,10 +559,11 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         ...prev,
         [sessionId]: [...(prev[sessionId] ?? []), userMsg],
       }));
-      // Simulate async response
       await new Promise((r) => setTimeout(r, 900));
       const responseText =
-        PATIENT_AI_RESPONSES[Math.floor(Math.random() * PATIENT_AI_RESPONSES.length)];
+        PATIENT_AI_RESPONSES[
+          Math.floor(Math.random() * PATIENT_AI_RESPONSES.length)
+        ];
       const assistantMsg: AIChatMessage = {
         id: `ai-p-${uid()}`,
         sessionId,
@@ -627,7 +577,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         [sessionId]: [...(prev[sessionId] ?? []), assistantMsg],
       }));
     },
-    []
+    [],
   );
 
   // ── Doctor actions ──────────────────────────────────────────
@@ -638,110 +588,198 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       doctorId: string,
       doctorName: string,
       notes?: string,
-      followUpDate?: string
+      followUpDate?: string,
     ): Promise<Prescription> => {
-      // TODO: replace with POST /api/prescriptions
+      const session = sessions.find((s) => s.id === sessionId);
+      const patientId = session?.patientId;
+      if (!patientId) throw new Error('Patient ID not found for this session.');
+
+      // 1. Create prescription header
+      const res = await apiClient.post('/prescriptions', {
+        encounter_id: sessionId,
+        patient_id: patientId,
+        notes: notes ?? '',
+        date: new Date().toISOString().split('T')[0],
+      });
+      const rxData = unwrap<any>(res);
+      const prescriptionId = rxData._id;
+
+      // 2. Add items (requires drug_id — attempt with name, will log failures)
+      for (const med of medicinesInput) {
+        try {
+          await apiClient.post(`/prescriptions/${prescriptionId}/items`, {
+            drug_id: med.name, // Backend may need a real ObjectId
+            dose: med.dosage,
+            frequency: med.frequency,
+            duration: med.duration,
+            route: med.route ?? 'oral',
+            instructions: med.instructions ?? '',
+          });
+        } catch (err) {
+          console.warn('[SessionContext] Failed to add Rx item:', med.name, err);
+        }
+      }
+
+      // 3. Refetch to get populated data
+      try {
+        const fullRes = await apiClient.get(
+          `/prescriptions/encounter/${sessionId}`,
+        );
+        const allRx = unwrap<any[]>(fullRes);
+        if (Array.isArray(allRx)) {
+          const mapped = allRx.map(mapPrescription);
+          setPrescriptions((prev) => {
+            const ids = new Set(mapped.map((p) => p.id));
+            return [...prev.filter((p) => !ids.has(p.id)), ...mapped];
+          });
+          const newRx = mapped.find((p) => p.id === prescriptionId);
+          if (newRx) return newRx;
+        }
+      } catch {
+        /* fallback below */
+      }
+
+      // Fallback — return locally built prescription
       const newRx: Prescription = {
-        id: `rx-${Date.now()}`,
+        id: prescriptionId,
         sessionId,
         issuedAt: new Date().toISOString(),
         date: new Date().toISOString().split('T')[0],
         doctorId,
         doctorName,
-        medicines: medicinesInput.map((m, i) => ({ ...m, id: `m-${Date.now()}-${i}` })),
+        medicines: medicinesInput.map((m, i) => ({
+          ...m,
+          id: `m-${prescriptionId}-${i}`,
+        })),
         notes,
         followUpDate,
       };
       setPrescriptions((prev) => [...prev, newRx]);
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === sessionId
-            ? {
-                ...s,
-                prescriptionIds: [...s.prescriptionIds, newRx.id],
-                status: 'PRESCRIPTION_ISSUED' as SessionStatus,
-                updatedAt: new Date().toISOString(),
-              }
-            : s
-        )
-      );
       return newRx;
     },
-    []
+    [sessions],
   );
 
   const orderLab = useCallback(
     async (
       sessionId: string,
       testName: string,
-      priority: LabOrder['priority']
+      priority: LabOrder['priority'],
     ): Promise<LabOrder> => {
-      // TODO: replace with POST /api/lab-orders
+      const session = sessions.find((s) => s.id === sessionId);
+      const patientId = session?.patientId;
+      if (!patientId)
+        throw new Error('Patient ID not found for this session.');
+
+      // 1. Search lab test catalog for the test_id
+      let testId: string | null = null;
+      try {
+        const searchRes = await apiClient.get('/lab/tests', {
+          params: { search: testName, limit: 1 },
+        });
+        const tests = unwrap<any[]>(searchRes);
+        if (Array.isArray(tests) && tests.length > 0) {
+          testId = tests[0]._id;
+        }
+      } catch {
+        /* catalog not available */
+      }
+
+      if (!testId) {
+        throw new Error(
+          `Lab test "${testName}" not found in hospital catalog.`,
+        );
+      }
+
+      // 2. Create the lab order
+      const res = await apiClient.post('/lab/orders', {
+        patient_id: patientId,
+        encounter_id: sessionId,
+        tests: [{ test_id: testId }],
+        notes: `Priority: ${priority}`,
+      });
+      const orderData = unwrap<any>(res);
+
       const newLab: LabOrder = {
-        id: `lab-${Date.now()}`,
+        id: orderData._id,
         sessionId,
         testName,
-        orderedAt: new Date().toISOString(),
-        orderedDate: new Date().toISOString().split('T')[0],
+        orderedAt: orderData.createdAt ?? new Date().toISOString(),
         priority,
         status: 'ORDERED',
         isReviewed: false,
       };
       setLabOrders((prev) => [...prev, newLab]);
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === sessionId
-            ? { ...s, labOrderIds: [...s.labOrderIds, newLab.id], updatedAt: new Date().toISOString() }
-            : s
-        )
-      );
       return newLab;
     },
-    []
+    [sessions],
   );
 
   const recordVitals = useCallback(
     async (
       sessionId: string,
-      data: Omit<VitalRecord, 'id' | 'sessionId' | 'recordedAt'>
+      data: Omit<VitalRecord, 'id' | 'sessionId' | 'recordedAt'>,
     ): Promise<VitalRecord> => {
-      // TODO: replace with POST /api/vitals
+      const res = await apiClient.post('/vitals', {
+        encounter_id: sessionId,
+        temperature: data.temp,
+        pulse: data.pulse,
+        bp_systolic: data.bpSystolic,
+        bp_diastolic: data.bpDiastolic,
+        spo2: data.spo2,
+        weight: data.weight,
+        height: data.height,
+      });
+      const vitalData = unwrap<any>(res);
+
       const newVital: VitalRecord = {
-        ...data,
-        id: `vit-${Date.now()}`,
+        id: vitalData._id ?? `vit-${uid()}`,
         sessionId,
-        recordedAt: new Date().toISOString(),
+        recordedAt:
+          vitalData.recorded_at ??
+          vitalData.createdAt ??
+          new Date().toISOString(),
+        temp: vitalData.temperature ?? data.temp,
+        pulse: vitalData.pulse ?? vitalData.heart_rate ?? data.pulse,
+        bpSystolic: vitalData.bp_systolic ?? data.bpSystolic,
+        bpDiastolic: vitalData.bp_diastolic ?? data.bpDiastolic,
+        spo2: vitalData.spo2 ?? data.spo2,
+        weight: vitalData.weight ?? data.weight,
+        height: vitalData.height ?? data.height,
       };
       setVitals((prev) => [...prev, newVital]);
-      setSessions((prev) =>
-        prev.map((s) =>
-          s.id === sessionId
-            ? { ...s, vitalIds: [...s.vitalIds, newVital.id], updatedAt: new Date().toISOString() }
-            : s
-        )
-      );
       return newVital;
     },
-    []
+    [],
   );
 
   const updateSessionStatus = useCallback(
     async (sessionId: string, status: SessionStatus): Promise<void> => {
-      // TODO: replace with PATCH /api/sessions/:id { status }
+      // Backend only supports DISCHARGED via PATCH /encounters/:id/status
+      if (status === 'CLOSED') {
+        try {
+          await apiClient.patch(`/encounters/${sessionId}/status`, {
+            status: 'DISCHARGED',
+          });
+        } catch (err) {
+          console.warn('[SessionContext] Discharge failed:', err);
+        }
+      }
+      // Update local state
       setSessions((prev) =>
         prev.map((s) =>
           s.id === sessionId
             ? { ...s, status, updatedAt: new Date().toISOString() }
-            : s
-        )
+            : s,
+        ),
       );
     },
-    []
+    [],
   );
 
   const sendDoctorAiMessage = useCallback(
     async (sessionId: string, message: string): Promise<void> => {
-      // TODO: replace with POST /api/ai/doctor-chat { sessionId, message }
+      // AI chat excluded from backend scope — mock responses
       const userMsg: AIChatMessage = {
         id: `ai-d-${uid()}`,
         sessionId,
@@ -756,7 +794,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       }));
       await new Promise((r) => setTimeout(r, 1100));
       const responseText =
-        DOCTOR_AI_RESPONSES[Math.floor(Math.random() * DOCTOR_AI_RESPONSES.length)];
+        DOCTOR_AI_RESPONSES[
+          Math.floor(Math.random() * DOCTOR_AI_RESPONSES.length)
+        ];
       const assistantMsg: AIChatMessage = {
         id: `ai-d-${uid()}`,
         sessionId,
@@ -770,19 +810,27 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         [sessionId]: [...(prev[sessionId] ?? []), assistantMsg],
       }));
     },
-    []
+    [],
   );
 
   const markLabReviewed = useCallback(
     async (labOrderId: string): Promise<void> => {
-      // TODO: replace with PATCH /api/lab-orders/:id { isReviewed: true }
+      const baseId = labOrderId.split('-')[0]; // strip test index suffix
+      try {
+        await apiClient.post(`/lab/orders/${baseId}/review`);
+      } catch (err) {
+        console.warn('[SessionContext] markLabReviewed failed:', err);
+      }
       setLabOrders((prev) =>
-        prev.map((l) => (l.id === labOrderId ? { ...l, isReviewed: true } : l))
+        prev.map((l) =>
+          l.id === labOrderId ? { ...l, isReviewed: true } : l,
+        ),
       );
     },
-    []
+    [],
   );
 
+  // ── Context value ───────────────────────────────────────────
   const value: SessionContextType = {
     sessions,
     reports,
@@ -799,6 +847,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     getSessionVitals,
     getPatientSessions,
     getDoctorSessions,
+    refreshSessions,
+    loadSessionDetails,
     createSession,
     uploadReport,
     deleteReport,

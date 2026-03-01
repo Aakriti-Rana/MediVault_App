@@ -108,7 +108,7 @@ function SessionPickerModal({
 export default function ReportsScreen() {
   const router = useRouter();
   const { state } = useAuth();
-  const userId = state.user?.id ?? '';
+  const userId = state.user?._id ?? '';
   const { sessions, reports, uploadReport, deleteReport } = useSession();
 
   const [uploading, setUploading] = useState(false);

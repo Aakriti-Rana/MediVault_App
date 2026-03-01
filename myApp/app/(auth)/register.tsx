@@ -14,6 +14,8 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { authApi } from '@/api/authApi';
+import { useAuth } from '@/context/AuthContext';
+import { setAccessToken, setRefreshToken } from '@/api/tokenStorage';
 
 type Gender = 'male' | 'female' | 'other';
 
@@ -31,7 +33,9 @@ interface FormData {
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { restoreToken } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
+  const [otpToken, setOtpToken] = useState<string>('');
   const [formData, setFormData] = useState<FormData>({
     firstName: '',
     lastName: '',
@@ -127,12 +131,12 @@ export default function RegisterScreen() {
     setError('');
 
     if (!formData.mpin.trim()) {
-      setError('Please enter a 6-digit MPIN');
+      setError('Please enter a 4–6 digit MPIN');
       return false;
     }
 
-    if (formData.mpin.length !== 6) {
-      setError('MPIN must be exactly 6 digits');
+    if (formData.mpin.length < 4 || formData.mpin.length > 6) {
+      setError('MPIN must be 4–6 digits');
       return false;
     }
 
@@ -149,35 +153,50 @@ export default function RegisterScreen() {
     return true;
   };
 
+  // Step 1: Register with backend (sends OTP automatically)
   const handleSendOTP = async () => {
     if (isLoading) return;
-
     if (!validateStep1()) return;
 
     setIsLoading(true);
 
     try {
-      await authApi.sendOTP(formData.email.trim().toLowerCase());
+      // Convert dd/mm/yyyy to ISO YYYY-MM-DD for backend
+      const [dd, mm, yyyy] = formData.dateOfBirth.split('/');
+      const isoDob = `${yyyy}-${mm}-${dd}`;
+
+      await authApi.register({
+        first_name: formData.firstName.trim(),
+        last_name: formData.lastName.trim(),
+        email: formData.email.trim().toLowerCase(),
+        dob: isoDob,
+        gender: formData.gender,
+        phone: formData.phone.trim(),
+      });
       setCurrentStep(2);
       setResendTimer(45);
       Alert.alert('OTP Sent', 'Check your email for the verification code');
     } catch (err: any) {
-      setError(err.message || 'Failed to send OTP. Please try again.');
-      Alert.alert('Error', err.message || 'Failed to send OTP');
+      setError(err.message || 'Registration failed. Please try again.');
+      Alert.alert('Error', err.message || 'Registration failed');
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Step 2: Verify OTP → receive otp_token
   const handleVerifyOTP = async () => {
     if (isLoading) return;
-
     if (!validateStep2()) return;
 
     setIsLoading(true);
 
     try {
-      await authApi.verifyOTP(formData.email.trim().toLowerCase(), formData.otp);
+      const result = await authApi.verifyOTP(
+        formData.email.trim().toLowerCase(),
+        formData.otp,
+      );
+      setOtpToken(result.otp_token);
       setCurrentStep(3);
     } catch (err: any) {
       setError(err.message || 'Invalid OTP. Please try again.');
@@ -187,37 +206,32 @@ export default function RegisterScreen() {
     }
   };
 
+  // Step 3: Set MPIN with otp_token → receive tokens → auto-login
   const handleRegister = async () => {
     if (isLoading) return;
-
     if (!validateStep3()) return;
 
     setIsLoading(true);
 
     try {
-      await authApi.register({
-        firstName: formData.firstName.trim(),
-        lastName: formData.lastName.trim(),
-        email: formData.email.trim().toLowerCase(),
-        dateOfBirth: formData.dateOfBirth,
-        gender: formData.gender,
-        phone: formData.phone.trim(),
-        mpin: formData.mpin,
-      });
-
-      Alert.alert(
-        'Registration Successful!',
-        'Your account has been created. Please login to continue.',
-        [
-          {
-            text: 'OK',
-            onPress: () => router.replace('./login' as any),
-          },
-        ]
+      const result = await authApi.setMpin(
+        otpToken,
+        formData.mpin,
+        formData.confirmMpin,
       );
+
+      // Store tokens so the auth context can pick them up
+      setAccessToken(result.access_token);
+      await setRefreshToken(result.refresh_token);
+
+      // Trigger auth restore which will detect the new tokens
+      await restoreToken();
+
+      // No need to navigate — AuthContext will flip isAuthenticated
+      // and _layout.tsx will route to the appropriate home screen.
     } catch (err: any) {
-      setError(err.message || 'Registration failed. Please try again.');
-      Alert.alert('Error', err.message || 'Registration failed');
+      setError(err.message || 'Failed to set MPIN. Please try again.');
+      Alert.alert('Error', err.message || 'Failed to set MPIN');
     } finally {
       setIsLoading(false);
     }
@@ -228,7 +242,8 @@ export default function RegisterScreen() {
 
     setIsLoading(true);
     try {
-      await authApi.sendOTP(formData.email.trim().toLowerCase());
+      // Re-send OTP via forgot-mpin flow (register would 409 duplicate)
+      await authApi.forgotMpin(formData.email.trim().toLowerCase());
       setResendTimer(45);
       Alert.alert('OTP Sent', 'A new verification code has been sent to your email');
     } catch (err: any) {
@@ -526,7 +541,7 @@ export default function RegisterScreen() {
     <>
       {/* Set MPIN */}
       <View style={styles.inputContainer}>
-        <Text style={styles.label}>Set MPIN (6 digits)</Text>
+        <Text style={styles.label}>Set MPIN (4–6 digits)</Text>
         <View style={styles.mpinInputContainer}>
           <TextInput
             style={styles.mpinInput}

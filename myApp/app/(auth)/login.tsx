@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
-import { UserRole } from '@/types/auth';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function LoginScreen() {
@@ -68,8 +67,8 @@ export default function LoginScreen() {
       return false;
     }
 
-    if (mpin.length !== 6) {
-      setError('MPIN must be exactly 6 digits');
+    if (mpin.length < 4 || mpin.length > 6) {
+      setError('MPIN must be 4–6 digits');
       return false;
     }
 
@@ -86,23 +85,12 @@ export default function LoginScreen() {
     setIsLoading(true);
 
     try {
-      // DEMO MODE: Bypass API for testing UI navigation
-      const identifier = selectedRole === 'patient' ? email.trim().toLowerCase() : staffId.trim();
-      const isDemoLogin = 
-        (selectedRole === 'patient' && identifier === 'demo@patient.com' && mpin === '123456') ||
-        (selectedRole === 'staff' && mpin === '123456');
+      const identifier = selectedRole === 'patient'
+        ? email.trim().toLowerCase()
+        : staffId.trim();
 
-      if (isDemoLogin) {
-        // Mock login for demo purposes
-        await login(identifier, mpin.trim(), selectedRole === 'patient' ? 'patient' : 'doctor');
-        return;
-      }
-
-      // Use email for patients, staffId for staff
-      // Map 'staff' to appropriate role (doctor or admin)
-      const role: UserRole = selectedRole === 'patient' ? 'patient' : 'doctor';
-      await login(identifier, mpin.trim(), role);
-      // Navigation will be handled by _layout.tsx based on auth state
+      await login(identifier, mpin.trim());
+      // Navigation handled by _layout.tsx based on auth state
     } catch (err: any) {
       const errorMessage = err.message || 'Login failed. Please check your credentials and try again.';
       setError(errorMessage);
@@ -265,7 +253,7 @@ export default function LoginScreen() {
             <View style={styles.mpinInputContainer}>
               <TextInput
                 style={styles.mpinInput}
-                placeholder="Enter 6-digit MPIN"
+                placeholder="Enter 4–6 digit MPIN"
                 placeholderTextColor="#9CA3AF"
                 value={mpin}
                 onChangeText={handleMpinChange}
@@ -276,7 +264,7 @@ export default function LoginScreen() {
                 returnKeyType="done"
                 onSubmitEditing={handleLogin}
                 accessibilityLabel="MPIN input"
-                accessibilityHint="Enter your 6-digit medical personal identification number"
+                accessibilityHint="Enter your 4-6 digit medical personal identification number"
               />
               <TouchableOpacity
                 style={styles.eyeIcon}
@@ -362,14 +350,7 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Demo Info */}
-          <View style={styles.demoContainer}>
-            <Text style={styles.demoText}>
-              {selectedRole === 'patient'
-                ? '🎯 Demo Login: demo@patient.com + MPIN: 123456'
-                : '🎯 Demo Login: Any Staff ID (e.g. 201) + MPIN: 123456'}
-            </Text>
-          </View>
+
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -577,18 +558,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-  demoContainer: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 24,
-    alignItems: 'center',
-  },
-  demoText: {
-    color: '#6B7280',
-    fontSize: 12,
-    fontWeight: '500',
-    textAlign: 'center',
-    lineHeight: 18,
-  },
+
 });

@@ -148,7 +148,7 @@ function SessionCard({ session, onPress }: SessionCardProps) {
 export default function SessionsScreen() {
   const router = useRouter();
   const { state } = useAuth();
-  const patientId = state.user?.id ?? '';
+  const patientId = state.user?._id ?? '';
   const { sessions, createSession } = useSession();
   const [filter, setFilter] = useState<SessionStatus | 'ALL'>('ALL');
   const [refreshing, setRefreshing] = useState(false);

@@ -69,6 +69,33 @@ jest.mock('@/api/authApi', () => ({
   },
 }));
 
+// ── @/api/apiClient — global default (test files can override) ──
+jest.mock('@/api/apiClient', () => ({
+  __esModule: true,
+  default: {
+    get:    jest.fn().mockResolvedValue({ data: { success: true, data: [] } }),
+    post:   jest.fn().mockResolvedValue({ data: { success: true, data: {} } }),
+    patch:  jest.fn().mockResolvedValue({ data: { success: true, data: {} } }),
+    put:    jest.fn().mockResolvedValue({ data: { success: true, data: {} } }),
+    delete: jest.fn().mockResolvedValue({ data: { success: true, data: {} } }),
+  },
+}));
+
+// ── @/context/AuthContext — global default (test files can override) ──
+jest.mock('@/context/AuthContext', () => ({
+  useAuth: jest.fn(() => ({
+    state: {
+      user: { _id: 'test-user', role: 'patient', name: 'Test User', email: 'test@test.com' },
+      isAuthenticated: true,
+      isLoading: false,
+    },
+    login: jest.fn(),
+    logout: jest.fn(),
+    restoreToken: jest.fn(),
+  })),
+  AuthProvider: ({ children }: any) => children,
+}));
+
 // ── Silence specific RN warnings in test output ─────────────
 const IGNORED = [
   'Warning: ReactDOM.render is no longer supported',

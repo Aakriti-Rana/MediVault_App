@@ -4,7 +4,7 @@
  * All data (reports, prescriptions, labs, AI chat) is fetched via
  * SessionContext — replace context calls with API calls when backend is ready.
  */
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -447,7 +447,7 @@ export default function PatientSessionDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state } = useAuth();
-  const userId = state.user?.id ?? '';
+  const userId = state.user?._id ?? '';
   const {
     getSession,
     getSessionReports,
@@ -458,8 +458,14 @@ export default function PatientSessionDetailScreen() {
     deleteReport,
     removeSession,
     sendPatientAiMessage,
+    loadSessionDetails,
   } = useSession();
   const [activeTab, setActiveTab] = useState<TabKey>('reports');
+
+  // Load prescriptions, labs, vitals from backend on mount
+  useEffect(() => {
+    if (id) loadSessionDetails(id);
+  }, [id]);
 
   if (!id) {
     return (

@@ -151,7 +151,7 @@ export default function DoctorDashboardScreen() {
   const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
-  const DOCTOR_ID = state.user?.id ?? '';
+  const DOCTOR_ID = state.user?._id ?? '';
   const mySessions = useMemo(
     () => sessions.filter((s) => s.doctorId === DOCTOR_ID),
     [sessions]

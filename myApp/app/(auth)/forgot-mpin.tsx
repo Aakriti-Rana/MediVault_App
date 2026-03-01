@@ -30,6 +30,7 @@ export default function ForgotMpinScreen() {
   const [resendTimer, setResendTimer] = useState(0);
   const [showMpin, setShowMpin] = useState(false);
   const [showConfirmMpin, setShowConfirmMpin] = useState(false);
+  const [otpToken, setOtpToken] = useState<string>('');
 
   // OTP input refs
   const otpRefs = useRef<Array<TextInput | null>>([]);
@@ -77,12 +78,12 @@ export default function ForgotMpinScreen() {
     setError('');
 
     if (!newMpin.trim()) {
-      setError('Please enter a 6-digit MPIN');
+      setError('Please enter a 4–6 digit MPIN');
       return false;
     }
 
-    if (newMpin.length !== 6) {
-      setError('MPIN must be exactly 6 digits');
+    if (newMpin.length < 4 || newMpin.length > 6) {
+      setError('MPIN must be 4–6 digits');
       return false;
     }
 
@@ -101,13 +102,12 @@ export default function ForgotMpinScreen() {
 
   const handleSendOTP = async () => {
     if (isLoading) return;
-
     if (!validateStep1()) return;
 
     setIsLoading(true);
 
     try {
-      await authApi.sendOTP(email.trim().toLowerCase());
+      await authApi.forgotMpin(email.trim().toLowerCase());
       setCurrentStep(2);
       setResendTimer(45);
     } catch (err: any) {
@@ -119,13 +119,13 @@ export default function ForgotMpinScreen() {
 
   const handleVerifyOTP = async () => {
     if (isLoading) return;
-
     if (!validateStep2()) return;
 
     setIsLoading(true);
 
     try {
-      await authApi.verifyOTP(email.trim().toLowerCase(), otp);
+      const result = await authApi.verifyOTP(email.trim().toLowerCase(), otp);
+      setOtpToken(result.otp_token);
       setCurrentStep(3);
     } catch (err: any) {
       setError(err.message || 'Invalid OTP. Please try again.');
@@ -136,13 +136,12 @@ export default function ForgotMpinScreen() {
 
   const handleResetMpin = async () => {
     if (isLoading) return;
-
     if (!validateStep3()) return;
 
     setIsLoading(true);
 
     try {
-      await authApi.resetMpin(email.trim().toLowerCase(), otp, newMpin);
+      await authApi.resetMpin(otpToken, newMpin, confirmMpin);
       router.replace('./login' as any);
     } catch (err: any) {
       setError(err.message || 'Failed to reset MPIN. Please try again.');
@@ -158,7 +157,7 @@ export default function ForgotMpinScreen() {
     setError('');
 
     try {
-      await authApi.sendOTP(email.trim().toLowerCase());
+      await authApi.forgotMpin(email.trim().toLowerCase());
       setResendTimer(45);
     } catch (err: any) {
       setError(err.message || 'Failed to resend OTP. Please try again.');

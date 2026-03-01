@@ -2,270 +2,248 @@ import apiClient from './apiClient';
 import {
   SessionDetail,
   Prescription,
+  Medicine,
   LabOrder,
+  LabResult,
   UploadedReport,
   ChatResponse
 } from '@/types/session';
-import { getToken } from './tokenStorage';
 
-// Dummy data for demo mode
-const DUMMY_SESSION_DETAIL: SessionDetail = {
-  id: 'session-1',
-  doctorName: 'Dr. Rohit Mehta',
-  doctorInitials: 'DR',
-  specialty: 'Cardiology',
-  status: 'ACTIVE',
-  chiefComplaint: 'Persistent chest pain and shortness of breath during physical activity',
-};
+/** Unwrap the backend envelope `{ success, data }` */
+function unwrap<T>(res: any): T {
+  const body = res.data;
+  return body?.data !== undefined ? body.data : body;
+}
 
-const DUMMY_PRESCRIPTIONS: Prescription[] = [
-  {
-    id: 'rx-1',
-    date: '2025-01-20',
-    doctorName: 'Dr. Rohit Mehta',
-    medicines: [
+function extractError(error: any, fallback: string): never {
+  const msg = error?.response?.data?.message ?? error?.message ?? fallback;
+  throw new Error(msg);
+}
+
+// ── Mappers: backend → frontend ──
+
+/** Map backend encounter → frontend SessionDetail */
+function mapEncounterToSessionDetail(enc: any): SessionDetail {
+  const doc = enc.primary_doctor_id ?? {};
+  const dept = enc.department_id ?? {};
+  const docName = doc.name ?? 'Doctor';
+  const initials = docName
+    .split(' ')
+    .filter(Boolean)
+    .map((w: string) => w[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+
+  return {
+    id: enc._id,
+    doctorName: docName,
+    doctorInitials: initials,
+    specialty: typeof dept === 'object' ? dept.name ?? '' : '',
+    status: enc.status ?? 'ACTIVE',
+    chiefComplaint: enc.reason_for_visit ?? enc.notes ?? '',
+  };
+}
+
+/** Map backend prescription + items → frontend Prescription */
+function mapPrescription(rx: any): Prescription {
+  const doc = rx.doctor_id ?? rx.encounter_id?.primary_doctor_id ?? {};
+  const medicines: Medicine[] = Array.isArray(rx.items)
+    ? rx.items.map((item: any) => ({
+        id: item._id ?? item.drug_id?._id ?? '',
+        name: item.drug_id?.name ?? item.medicine_name ?? '',
+        dosage: item.dose ?? '',
+        frequency: item.frequency ?? '',
+        duration: item.duration ?? '',
+        route: item.route ?? 'Oral',
+        instructions: item.instructions,
+      }))
+    : [];
+
+  return {
+    id: rx._id,
+    sessionId: rx.encounter_id?._id ?? rx.encounter_id ?? '',
+    issuedAt: rx.date ?? rx.createdAt ?? '',
+    date: rx.date ?? rx.createdAt ?? '',
+    doctorName: doc.name ?? '',
+    doctorId: doc._id ?? '',
+    medicines,
+    notes: rx.notes,
+  };
+}
+
+/** Map backend lab order → frontend LabOrder(s) — one per test */
+function mapLabOrders(order: any): LabOrder[] {
+  const tests: any[] = Array.isArray(order.tests) ? order.tests : [];
+  if (tests.length === 0) {
+    // No tests in order — show order itself
+    return [
       {
-        id: 'med-1',
-        name: 'Amoxicillin 500mg',
-        dosage: '500mg',
-        frequency: 'TDS',
-        duration: '7 days',
-        route: 'Oral',
+        id: order._id,
+        sessionId: order.encounter_id?._id ?? order.encounter_id ?? '',
+        testName: 'Lab Order',
+        orderedAt: order.createdAt ?? '',
+        orderedDate: order.createdAt ?? '',
+        priority: 'ROUTINE' as const,
+        status: order.status ?? 'ORDERED',
+        isReviewed: false,
       },
-      {
-        id: 'med-2',
-        name: 'Pantoprazole 40mg',
-        dosage: '40mg',
-        frequency: 'OD',
-        duration: '14 days',
-        route: 'Oral',
-      },
-    ],
-  },
-];
+    ];
+  }
+  return tests.map((t: any, i: number) => {
+    const testInfo = t.test_id ?? t;
+    return {
+      id: `${order._id}-${i}`,
+      sessionId: order.encounter_id?._id ?? order.encounter_id ?? '',
+      testName: testInfo.name ?? testInfo.test_name ?? 'Lab Test',
+      orderedAt: order.createdAt ?? '',
+      orderedDate: order.createdAt ?? '',
+      priority: 'ROUTINE' as const,
+      status: t.status ?? order.status ?? 'ORDERED',
+      isReviewed: false,
+    };
+  });
+}
 
-const DUMMY_LAB_ORDERS: LabOrder[] = [
-  {
-    id: 'lab-1',
-    testName: 'Complete Blood Count',
-    orderedDate: '2025-01-19',
-    status: 'COMPLETED',
-    result: {
-      value: '14.2',
-      unit: 'g/dL',
-      referenceRange: '12-16 g/dL',
-      interpretation: 'NORMAL',
-    },
-  },
-  {
-    id: 'lab-2',
-    testName: 'Lipid Profile',
-    orderedDate: '2025-01-21',
-    status: 'SAMPLE_COLLECTED',
-  },
-  {
-    id: 'lab-3',
-    testName: 'Thyroid Panel',
-    orderedDate: '2025-01-22',
-    status: 'ORDERED',
-  },
-];
+/** Map backend lab results onto the corresponding LabOrder */
+function attachResultsToOrders(
+  orders: LabOrder[],
+  results: any[],
+): LabOrder[] {
+  if (!results.length) return orders;
+  // results is an array; we attach the first matching result to each order
+  const resultMap = new Map<string, any>();
+  for (const r of results) {
+    const orderId = r.lab_order_id?._id ?? r.lab_order_id ?? '';
+    if (!resultMap.has(orderId)) resultMap.set(orderId, r);
+  }
+  return orders.map((o) => {
+    const baseId = o.id.split('-')[0]; // strip test index
+    const r = resultMap.get(baseId);
+    if (!r) return o;
+    const abnormal = r.abnormal_flag ?? 'NORMAL';
+    const result: LabResult = {
+      value: r.result_value ?? '',
+      unit: r.unit ?? '',
+      referenceRange: r.reference_range ?? '',
+      interpretation:
+        abnormal === 'CRITICAL'
+          ? 'CRITICAL'
+          : abnormal === 'HIGH' || abnormal === 'LOW'
+          ? 'ABNORMAL'
+          : 'NORMAL',
+    };
+    return { ...o, result, status: 'COMPLETED' as const };
+  });
+}
 
-const DUMMY_REPORTS: UploadedReport[] = [
-  {
-    id: 'report-1',
-    fileName: 'Blood_Test_Jan2025.pdf',
-    fileType: 'pdf',
-    fileSizeKB: 1200,
-    uploadedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-  {
-    id: 'report-2',
-    fileName: 'Chest_Xray.jpg',
-    fileType: 'jpg',
-    fileSizeKB: 3400,
-    uploadedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-  },
-];
-
+// ─────────────────────────────────────────────────────────────
 export const sessionApi = {
   /**
-   * Get session detail
+   * GET /encounters/:id → SessionDetail
    */
   getSessionDetail: async (sessionId: string): Promise<SessionDetail> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        return { ...DUMMY_SESSION_DETAIL, id: sessionId };
-      }
-
-      const response = await apiClient.get<SessionDetail>(`/patient/session/${sessionId}`);
-      return response.data;
+      const res = await apiClient.get(`/encounters/${sessionId}`);
+      return mapEncounterToSessionDetail(unwrap(res));
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load session details. Please try again.');
+      extractError(error, 'Failed to load session details.');
     }
   },
 
   /**
-   * Get prescriptions for a session
+   * GET /prescriptions/encounter/:encounterId → Prescription[]
    */
   getPrescriptions: async (sessionId: string): Promise<Prescription[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        return DUMMY_PRESCRIPTIONS;
-      }
-
-      const response = await apiClient.get<Prescription[]>(`/patient/session/${sessionId}/prescriptions`);
-      return response.data;
+      const res = await apiClient.get(`/prescriptions/encounter/${sessionId}`);
+      const data: any[] = unwrap(res);
+      return Array.isArray(data) ? data.map(mapPrescription) : [];
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load prescriptions. Please try again.');
+      // 404 = no prescriptions yet
+      if (error?.response?.status === 404) return [];
+      extractError(error, 'Failed to load prescriptions.');
     }
   },
 
   /**
-   * Get lab orders for a session
+   * GET /lab/orders/patient/:patientId → LabOrder[]
+   * We also fetch results for each order that is COMPLETED.
    */
-  getLabOrders: async (sessionId: string): Promise<LabOrder[]> => {
+  getLabOrders: async (sessionId: string, patientId?: string): Promise<LabOrder[]> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        return DUMMY_LAB_ORDERS;
+      // If we have a patientId, use that; otherwise fall back to encounter-based listing
+      const url = patientId
+        ? `/lab/orders/patient/${patientId}`
+        : `/lab/orders/patient/${sessionId}`;
+      const res = await apiClient.get(url);
+      const rawOrders: any[] = unwrap(res);
+      if (!Array.isArray(rawOrders)) return [];
+
+      // Filter orders for this encounter if we had a patientId
+      const filtered = patientId
+        ? rawOrders.filter(
+            (o) => (o.encounter_id?._id ?? o.encounter_id) === sessionId,
+          )
+        : rawOrders;
+
+      // Flatten to individual test rows
+      let labOrders = filtered.flatMap(mapLabOrders);
+
+      // Fetch results for completed orders
+      const completedOrderIds = [
+        ...new Set(
+          filtered
+            .filter((o) => o.status === 'COMPLETED')
+            .map((o) => o._id),
+        ),
+      ];
+      if (completedOrderIds.length) {
+        const resultsArr = await Promise.all(
+          completedOrderIds.map(async (id) => {
+            try {
+              const r = await apiClient.get(`/lab/results/${id}`);
+              return unwrap<any[]>(r);
+            } catch {
+              return [];
+            }
+          }),
+        );
+        const allResults = resultsArr.flat();
+        labOrders = attachResultsToOrders(labOrders, allResults);
       }
 
-      const response = await apiClient.get<LabOrder[]>(`/patient/session/${sessionId}/labs`);
-      return response.data;
+      return labOrders;
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load lab orders. Please try again.');
+      if (error?.response?.status === 404) return [];
+      extractError(error, 'Failed to load lab orders.');
     }
   },
 
   /**
-   * Get uploaded reports for a session
+   * Reports — the backend doesn't have a per-encounter report upload endpoint.
+   * Return empty for now; in the future this could use a file-upload service.
    */
-  getReports: async (sessionId: string): Promise<UploadedReport[]> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        return DUMMY_REPORTS;
-      }
+  getReports: async (_sessionId: string): Promise<UploadedReport[]> => {
+    return [];
+  },
 
-      const response = await apiClient.get<UploadedReport[]>(`/patient/session/${sessionId}/reports`);
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to load reports. Please try again.');
-    }
+  uploadReport: async (_sessionId: string, _file: any): Promise<UploadedReport> => {
+    // Not yet supported by backend
+    throw new Error('Report upload is not yet available.');
+  },
+
+  deleteReport: async (_sessionId: string, _reportId: string): Promise<void> => {
+    throw new Error('Report deletion is not yet available.');
   },
 
   /**
-   * Upload a report file
+   * AI Chat — excluded from backend integration scope.
+   * Returns a mock response.
    */
-  uploadReport: async (sessionId: string, file: any): Promise<UploadedReport> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        // Simulate upload success in demo mode
-        const fileExtension = file.name.split('.').pop().toLowerCase();
-        const newReport: UploadedReport = {
-          id: `report-${Date.now()}`,
-          fileName: file.name,
-          fileType: fileExtension as 'pdf' | 'jpg' | 'png',
-          fileSizeKB: Math.round((file.size || 1000000) / 1024),
-          uploadedAt: new Date().toISOString(),
-        };
-        return newReport;
-      }
-
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const response = await apiClient.post<UploadedReport>(
-        `/patient/session/${sessionId}/reports`,
-        formData,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        }
-      );
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to upload report. Please try again.');
-    }
-  },
-
-  /**
-   * Delete a report
-   */
-  deleteReport: async (sessionId: string, reportId: string): Promise<void> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        // Simulate successful deletion in demo mode
-        return;
-      }
-
-      await apiClient.delete(`/patient/session/${sessionId}/reports/${reportId}`);
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to delete report. Please try again.');
-    }
-  },
-
-  /**
-   * Send chat message to AI assistant
-   */
-  sendChatMessage: async (sessionId: string, message: string): Promise<ChatResponse> => {
-    try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-      
-      if (isDemoMode) {
-        // Simulate AI response in demo mode
-        return {
-          reply: `This is a demo response. In production, MediVault AI would provide detailed insights about your health session based on your question: "${message}"`,
-        };
-      }
-
-      const response = await apiClient.post<ChatResponse>(
-        `/patient/session/${sessionId}/chat`,
-        { message, sessionId }
-      );
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to send message. Please try again.');
-    }
+  sendChatMessage: async (_sessionId: string, message: string): Promise<ChatResponse> => {
+    return {
+      reply: `AI chat is not yet connected. Your message: "${message}"`,
+    };
   },
 };

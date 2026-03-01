@@ -4,7 +4,7 @@
  * Doctor can: write Rx, order labs, record vitals, use clinical AI.
  * All data from SessionContext — replace with API calls when backend is ready.
  */
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -710,9 +710,15 @@ export default function DoctorPatientSessionScreen() {
     recordVitals,
     updateSessionStatus,
     sendDoctorAiMessage,
+    loadSessionDetails,
   } = useSession();
   const [activeTab, setActiveTab] = useState<TabKey>('rx');
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+
+  // Load prescriptions, labs, vitals from backend on mount
+  useEffect(() => {
+    if (id) loadSessionDetails(id);
+  }, [id]);
 
   if (!id) {
     return (

@@ -1,122 +1,168 @@
+import axios from 'axios';
 import apiClient from './apiClient';
-import { LoginRequest, LoginResponse, RegisterRequest, RegisterResponse, SendOTPRequest, VerifyOTPRequest } from '@/types/auth';
+import {
+  LoginResponse,
+  RegisterRequest,
+  RegisterResponse,
+  VerifyOTPResponse,
+  SetMpinResponse,
+} from '@/types/auth';
+import { getRefreshToken } from './tokenStorage';
+
+/** Extract `data` from the standard envelope `{ success, data, message }` */
+function unwrap<T>(res: { data: { data?: T; success?: boolean; message?: string } }): T {
+  const body = res.data as any;
+  return body.data !== undefined ? body.data : body;
+}
+
+/** Extract a human-readable error message from an Axios error */
+function extractError(error: any, fallback: string): never {
+  const msg =
+    error?.response?.data?.message ??
+    error?.response?.data?.error?.details ??
+    error?.message ??
+    fallback;
+  throw new Error(msg);
+}
 
 export const authApi = {
-  /**
-   * Login user with email, MPIN, and role
-   */
-  login: async (email: string, mpin: string, role: string): Promise<LoginResponse> => {
+  // ──────────────────────────────────────────────
+  // LOGIN  — POST /auth/login
+  // Body: { identifier (email | phone), mpin }
+  // Returns: { access_token, refresh_token, expires_in, user }
+  // ──────────────────────────────────────────────
+  login: async (identifier: string, mpin: string): Promise<LoginResponse> => {
     try {
-      const payload: LoginRequest = {
-        email,
-        mpin,
-        role: role as 'patient' | 'doctor' | 'admin',
-      };
-
-      const response = await apiClient.post<LoginResponse>('/auth/login', payload);
-      return response.data;
+      const res = await apiClient.post('/auth/login', { identifier, mpin });
+      return unwrap<LoginResponse>(res);
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Login failed. Please check your credentials.');
+      extractError(error, 'Login failed. Please check your credentials.');
     }
   },
 
-  /**
-   * Verify token validity
-   */
-  verifyToken: async (): Promise<boolean> => {
+  // ──────────────────────────────────────────────
+  // REGISTER — POST /auth/register
+  // Body: { first_name, last_name, email?, phone?, dob, gender, blood_group?, city?, state?, pincode? }
+  // Returns: { patient_id, email }
+  // Backend automatically sends OTP to the provided email/phone.
+  // ──────────────────────────────────────────────
+  register: async (data: RegisterRequest): Promise<RegisterResponse> => {
     try {
-      await apiClient.get('/auth/verify');
-      return true;
-    } catch (error) {
-      return false;
+      const res = await apiClient.post('/auth/register', data);
+      return unwrap<RegisterResponse>(res);
+    } catch (error: any) {
+      extractError(error, 'Registration failed. Please try again.');
     }
   },
 
-  /**
-   * Logout user (optional server-side logout)
-   */
-  logout: async (): Promise<void> => {
+  // ──────────────────────────────────────────────
+  // VERIFY OTP — POST /auth/verify-otp
+  // Body: { email (or phone), otp }
+  // Returns: { otp_token }
+  // ──────────────────────────────────────────────
+  verifyOTP: async (
+    identifier: string,
+    otp: string,
+  ): Promise<VerifyOTPResponse> => {
     try {
-      await apiClient.post('/auth/logout');
-    } catch (error) {
-      // Silent fail for logout - token will be removed locally anyway
-      console.error('Logout API error:', error);
+      // Determine if the identifier is an email or phone
+      const isEmail = identifier.includes('@');
+      const payload = isEmail
+        ? { email: identifier, otp }
+        : { phone: identifier, otp };
+      const res = await apiClient.post('/auth/verify-otp', payload);
+      return unwrap<VerifyOTPResponse>(res);
+    } catch (error: any) {
+      extractError(error, 'Invalid OTP. Please try again.');
     }
   },
 
-  /**
-   * Send forgot MPIN reset instructions
-   */
+  // ──────────────────────────────────────────────
+  // SET MPIN — POST /auth/set-mpin
+  // Auth: Bearer <otp_token>
+  // Body: { mpin, confirm_mpin }
+  // Returns: { access_token, refresh_token, expires_in, user }
+  // ──────────────────────────────────────────────
+  setMpin: async (
+    otpToken: string,
+    mpin: string,
+    confirmMpin: string,
+  ): Promise<SetMpinResponse> => {
+    try {
+      const res = await apiClient.post(
+        '/auth/set-mpin',
+        { mpin, confirm_mpin: confirmMpin },
+        { headers: { Authorization: `Bearer ${otpToken}` } },
+      );
+      return unwrap<SetMpinResponse>(res);
+    } catch (error: any) {
+      extractError(error, 'Failed to set MPIN. Please try again.');
+    }
+  },
+
+  // ──────────────────────────────────────────────
+  // FORGOT MPIN — POST /auth/forgot-mpin
+  // Body: { email }
+  // Always returns 200 (prevents user enumeration)
+  // ──────────────────────────────────────────────
   forgotMpin: async (email: string): Promise<void> => {
     try {
       await apiClient.post('/auth/forgot-mpin', { email });
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to send reset instructions. Please try again.');
+      extractError(error, 'Failed to send reset instructions. Please try again.');
     }
   },
 
-  /**
-   * Reset MPIN with OTP verification
-   */
-  resetMpin: async (email: string, otp: string, newMpin: string): Promise<void> => {
+  // ──────────────────────────────────────────────
+  // RESET MPIN — POST /auth/reset-mpin
+  // Auth: Bearer <otp_token>
+  // Body: { mpin, confirm_mpin }
+  // After this, user must login again with new MPIN
+  // ──────────────────────────────────────────────
+  resetMpin: async (
+    otpToken: string,
+    mpin: string,
+    confirmMpin: string,
+  ): Promise<void> => {
     try {
-      await apiClient.post('/auth/reset-mpin', { email, otp, newMpin });
+      await apiClient.post(
+        '/auth/reset-mpin',
+        { mpin, confirm_mpin: confirmMpin },
+        { headers: { Authorization: `Bearer ${otpToken}` } },
+      );
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Failed to reset MPIN. Please try again.');
+      extractError(error, 'Failed to reset MPIN. Please try again.');
     }
   },
 
-  /**
-   * Send OTP to email for registration
-   */
-  sendOTP: async (email: string): Promise<void> => {
+  // ──────────────────────────────────────────────
+  // LOGOUT — POST /auth/logout
+  // Body: { refresh_token }
+  // ──────────────────────────────────────────────
+  logout: async (): Promise<void> => {
     try {
-      const payload: SendOTPRequest = { email };
-      await apiClient.post('/auth/send-otp', payload);
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
+      const refreshToken = await getRefreshToken();
+      if (refreshToken) {
+        await apiClient.post('/auth/logout', { refresh_token: refreshToken });
       }
-      throw new Error('Failed to send OTP. Please try again.');
+    } catch (error) {
+      // Silent fail — tokens will be cleared locally anyway
+      console.warn('Logout API error (non-critical):', error);
     }
   },
 
-  /**
-   * Verify OTP
-   */
-  verifyOTP: async (email: string, otp: string): Promise<void> => {
+  // ──────────────────────────────────────────────
+  // REFRESH — POST /auth/refresh
+  // Body: { refresh_token }
+  // Returns: { access_token, expires_in }
+  // (Not typically called directly — interceptor handles this)
+  // ──────────────────────────────────────────────
+  refresh: async (refreshToken: string): Promise<{ access_token: string; expires_in: number }> => {
     try {
-      const payload: VerifyOTPRequest = { email, otp };
-      await apiClient.post('/auth/verify-otp', payload);
+      const res = await apiClient.post('/auth/refresh', { refresh_token: refreshToken });
+      return unwrap(res);
     } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Invalid OTP. Please try again.');
-    }
-  },
-
-  /**
-   * Register new patient
-   */
-  register: async (data: RegisterRequest): Promise<RegisterResponse> => {
-    try {
-      const response = await apiClient.post<RegisterResponse>('/auth/register', data);
-      return response.data;
-    } catch (error: any) {
-      if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
-      }
-      throw new Error('Registration failed. Please try again.');
+      extractError(error, 'Session expired. Please login again.');
     }
   },
 };
