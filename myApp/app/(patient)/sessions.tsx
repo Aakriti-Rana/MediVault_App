@@ -190,10 +190,11 @@ const styles = StyleSheet.create({
 
   },
   headerTitle: {
-    fontSize: 30,
+    fontSize: 25,
     fontWeight: '700',
     color: '#1E293B',
     marginTop: 5,
+    marginBottom:20,
   },
   activeBadge: {
     backgroundColor: '#2563EB',

@@ -82,6 +82,12 @@ export default function PatientLayout() {
                 }}
             />
             <Tabs.Screen
+                name="session/index"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
                 name="session/[id]"
                 options={{
                     href: null,

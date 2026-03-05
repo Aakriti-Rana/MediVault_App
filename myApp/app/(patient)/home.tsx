@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
+  Modal,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,7 +15,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useSession } from '@/context/SessionContext';
-import { useReminders } from '@/context/RemindersContext';
+import { useReminders, ReminderNotification } from '@/context/RemindersContext';
 import { DiagnosisSession, SESSION_STATUS_CONFIG } from '@/types/session';
 
 // ── Palette (calm medical — no gradients, no neons) ─────────
@@ -38,6 +40,16 @@ function getGreeting() {
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
+}
+
+function formatRelativeTime(date: Date): string {
+  const diff = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diff < 30) return 'Just now';
+  if (diff < 60) return `${diff}s ago`;
+  const mins = Math.floor(diff / 60);
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  return `${hrs} hr ago`;
 }
 
 function formatRelativeDate(iso: string): string {
@@ -103,9 +115,10 @@ function SessionRow({ session, onPress }: SessionRowProps) {
 export default function PatientHomeScreen() {
   const { state } = useAuth();
   const { sessions, refreshSessions, sessionError } = useSession();
-  const { activeCount: reminderCount } = useReminders();
+  const { activeCount: reminderCount, notifications, unreadCount, dismissNotification, clearAllNotifications } = useReminders();
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
+  const [showNotifPanel, setShowNotifPanel] = useState(false);
 
   const patientId = state.user?.id ?? '';
 
@@ -136,6 +149,7 @@ export default function PatientHomeScreen() {
     .slice(0, 2);
 
   return (
+    <>
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: C.primary }}>
       <StatusBar style="light" />
       <ScrollView
@@ -158,13 +172,13 @@ export default function PatientHomeScreen() {
             </View>
             <TouchableOpacity
               style={styles.notifBtn}
-              onPress={() => router.push('/(patient)/diet' as any)}
+              onPress={() => setShowNotifPanel(true)}
             >
               <Ionicons name="notifications-outline" size={22} color="#FFFFFF" />
-              {reminderCount > 0 && (
+              {unreadCount > 0 && (
                 <View style={styles.notifBadge}>
                   <Text style={styles.notifBadgeText}>
-                    {reminderCount > 9 ? '9+' : reminderCount}
+                    {unreadCount > 9 ? '9+' : unreadCount}
                   </Text>
                 </View>
               )}
@@ -334,6 +348,116 @@ export default function PatientHomeScreen() {
       </ScrollView>
 
     </SafeAreaView>
+
+    {/* ── Notification Panel ─────────────────────────────── */}
+    <Modal
+      visible={showNotifPanel}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setShowNotifPanel(false)}
+    >
+      <TouchableOpacity
+        style={notifStyles.overlay}
+        activeOpacity={1}
+        onPress={() => setShowNotifPanel(false)}
+      >
+        <TouchableOpacity activeOpacity={1} style={notifStyles.panel}>
+          {/* Header */}
+          <View style={notifStyles.panelHeader}>
+            <View>
+              <Text style={notifStyles.panelTitle}>Notifications</Text>
+              {unreadCount > 0 && (
+                <Text style={notifStyles.panelSub}>{unreadCount} unread</Text>
+              )}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              {notifications.length > 0 && (
+                <TouchableOpacity onPress={clearAllNotifications} style={notifStyles.clearBtn}>
+                  <Text style={notifStyles.clearBtnText}>Clear all</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity onPress={() => setShowNotifPanel(false)} style={notifStyles.closeBtn}>
+                <Ionicons name="close" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* List */}
+          <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
+            {notifications.length === 0 ? (
+              <View style={notifStyles.emptyWrap}>
+                <Ionicons name="notifications-off-outline" size={40} color="#CBD5E1" />
+                <Text style={notifStyles.emptyTitle}>No notifications yet</Text>
+                <Text style={notifStyles.emptySub}>
+                  Medicine reminders will appear here when scheduled.
+                </Text>
+              </View>
+            ) : (
+              notifications.map((n) => (
+                <View
+                  key={n.id}
+                  style={[notifStyles.notifItem, n.dismissed && notifStyles.notifDismissed]}
+                >
+                  {/* Icon */}
+                  <View
+                    style={[
+                      notifStyles.notifIcon,
+                      n.type === 'medicine_time'
+                        ? notifStyles.notifIconMed
+                        : notifStyles.notifIconPre,
+                    ]}
+                  >
+                    <Ionicons
+                      name={n.type === 'medicine_time' ? 'medical' : 'alarm'}
+                      size={18}
+                      color={n.type === 'medicine_time' ? '#1B4F8A' : '#D97706'}
+                    />
+                  </View>
+
+                  {/* Content */}
+                  <View style={{ flex: 1 }}>
+                    <Text style={notifStyles.notifType}>
+                      {n.type === 'medicine_time' ? '💊 Medicine Time' : '⏰ Upcoming Reminder'}
+                    </Text>
+                    <Text style={notifStyles.notifName}>{n.medicineName}</Text>
+                    {n.dosage ? (
+                      <Text style={notifStyles.notifDosage}>{n.dosage}</Text>
+                    ) : null}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                      <Ionicons name="time-outline" size={11} color="#94A3B8" />
+                      <Text style={notifStyles.notifTime}>{n.scheduledTime}</Text>
+                      <Text style={notifStyles.notifAgo}>· {formatRelativeTime(n.triggeredAt)}</Text>
+                    </View>
+                  </View>
+
+                  {/* Dismiss */}
+                  {!n.dismissed && (
+                    <TouchableOpacity
+                      onPress={() => dismissNotification(n.id)}
+                      style={notifStyles.dismissBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="close" size={14} color="#94A3B8" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))
+            )}
+          </ScrollView>
+
+          {/* Footer link */}
+          <TouchableOpacity
+            style={notifStyles.panelFooter}
+            onPress={() => { setShowNotifPanel(false); router.push('/(patient)/diet' as any); }}
+          >
+            <Ionicons name="medical-outline" size={14} color="#1B4F8A" />
+            <Text style={notifStyles.panelFooterText}>Manage Medicine Reminders</Text>
+            <Ionicons name="chevron-forward" size={14} color="#1B4F8A" />
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </TouchableOpacity>
+    </Modal>
+    </>
   );
 }
 
@@ -571,5 +695,161 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#B91C1C',
     fontWeight: '700',
+  },
+});
+
+// ── Notification Panel Styles ────────────────────────────────────────────
+
+const notifStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-end',
+    paddingTop: Platform.OS === 'ios' ? 100 : 80,
+    paddingRight: 16,
+  },
+  panel: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    width: 340,
+    maxWidth: '95%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 20,
+    overflow: 'hidden',
+  },
+  panelHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  panelTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  panelSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  clearBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+  },
+  clearBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  emptyWrap: {
+    paddingVertical: 36,
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  emptySub: {
+    fontSize: 12,
+    color: '#CBD5E1',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  notifItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  notifDismissed: {
+    opacity: 0.45,
+  },
+  notifIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  notifIconMed: {
+    backgroundColor: '#EFF6FF',
+  },
+  notifIconPre: {
+    backgroundColor: '#FEF3C7',
+  },
+  notifType: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+    letterSpacing: 0.3,
+    marginBottom: 2,
+  },
+  notifName: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  notifDosage: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  notifTime: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  notifAgo: {
+    fontSize: 11,
+    color: '#94A3B8',
+  },
+  dismissBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  panelFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    backgroundColor: '#F8FAFC',
+  },
+  panelFooterText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1B4F8A',
   },
 });

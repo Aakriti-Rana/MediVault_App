@@ -1,7 +1,6 @@
 /**
  * RemindersContext
- * Manages medicine reminders for patients.
- * Prescriptions from the active session are surfaced as auto-suggestions.
+ * Manages medicine reminders + in-app scheduled notifications.
  */
 import React, {
   createContext,
@@ -9,30 +8,52 @@ import React, {
   useState,
   useCallback,
   useMemo,
+  useEffect,
+  useRef,
   ReactNode,
 } from 'react';
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
+export type FrequencyKey = 'once' | 'twice' | 'thrice' | 'every6h' | 'custom';
+
 export interface Reminder {
   id: string;
   medicineName: string;
   dosage: string;
-  frequency: string;    // e.g. "Twice daily"
-  times: string[];      // e.g. ["08:00", "20:00"]
+  frequencyKey: FrequencyKey;
+  frequency: string;        // human label e.g. "Twice Daily"
+  times: string[];          // ["08:00", "20:00"]
+  leadTime: number;         // minutes before (0 = no pre-alert, 5,10,15,30,60)
   enabled: boolean;
-  sessionId: string;    // which session it came from ('' = manual)
-  doctorName: string;   // '' = self-added
+  sessionId: string;        // '' = manually added
+  doctorName: string;
+}
+
+export interface ReminderNotification {
+  id: string;
+  reminderId: string;
+  medicineName: string;
+  dosage: string;
+  type: 'upcoming' | 'medicine_time';
+  scheduledTime: string;   // "HH:MM"
+  triggeredAt: Date;
+  dismissed: boolean;
 }
 
 interface RemindersContextType {
   reminders: Reminder[];
-  activeCount: number;  // count of enabled reminders
+  activeCount: number;
+  notifications: ReminderNotification[];
+  unreadCount: number;
   addReminder: (r: Omit<Reminder, 'id'>) => void;
+  updateReminder: (id: string, r: Omit<Reminder, 'id'>) => void;
   addRemindersFromPrescription: (suggestions: Omit<Reminder, 'id'>[]) => void;
   toggleReminder: (id: string) => void;
   updateTime: (id: string, timeIndex: number, time: string) => void;
   removeReminder: (id: string) => void;
+  dismissNotification: (id: string) => void;
+  clearAllNotifications: () => void;
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────
@@ -40,27 +61,118 @@ interface RemindersContextType {
 const RemindersContext = createContext<RemindersContextType | undefined>(undefined);
 
 let _idCounter = 1;
-function genId() {
-  return `rem_${Date.now()}_${_idCounter++}`;
+function genId(prefix = 'id') {
+  return `${prefix}_${Date.now()}_${_idCounter++}`;
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────
 
 export function RemindersProvider({ children }: { children: ReactNode }) {
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [notifications, setNotifications] = useState<ReminderNotification[]>([]);
+
+  // Track which notification keys have already fired today: "remId_timeStr_type_YYYY-MM-DD"
+  const firedRef = useRef<Set<string>>(new Set());
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // ── Notification scheduler (polls every 30 s) ──────────────
+  useEffect(() => {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+
+    const check = () => {
+      const now = new Date();
+      const todayKey = now.toISOString().split('T')[0];
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+
+      setReminders((current) => {
+        current.filter((r) => r.enabled).forEach((rem) => {
+          rem.times.forEach((timeStr) => {
+            const [hh, mm] = timeStr.split(':').map(Number);
+            const medMin = hh * 60 + mm;
+
+            // Pre-reminder
+            if (rem.leadTime > 0) {
+              const preMin = medMin - rem.leadTime;
+              const preKey = `${rem.id}_${timeStr}_pre_${todayKey}`;
+              if (nowMin >= preMin && nowMin < preMin + 2 && !firedRef.current.has(preKey)) {
+                firedRef.current.add(preKey);
+                setNotifications((prev) => [
+                  {
+                    id: genId('notif'),
+                    reminderId: rem.id,
+                    medicineName: rem.medicineName,
+                    dosage: rem.dosage,
+                    type: 'upcoming',
+                    scheduledTime: timeStr,
+                    triggeredAt: new Date(),
+                    dismissed: false,
+                  },
+                  ...prev,
+                ]);
+              }
+            }
+
+            // Medicine time
+            const medKey = `${rem.id}_${timeStr}_med_${todayKey}`;
+            if (nowMin >= medMin && nowMin < medMin + 2 && !firedRef.current.has(medKey)) {
+              firedRef.current.add(medKey);
+              setNotifications((prev) => [
+                {
+                  id: genId('notif'),
+                  reminderId: rem.id,
+                  medicineName: rem.medicineName,
+                  dosage: rem.dosage,
+                  type: 'medicine_time',
+                  scheduledTime: timeStr,
+                  triggeredAt: new Date(),
+                  dismissed: false,
+                },
+                ...prev,
+              ]);
+            }
+          });
+        });
+        return current; // no change to reminders state
+      });
+    };
+
+    check(); // run immediately
+    intervalRef.current = setInterval(check, 30_000);
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [reminders]); // re-bind when reminders change
+
+  // ── Reminder CRUD ─────────────────────────────────────────
 
   const addReminder = useCallback((r: Omit<Reminder, 'id'>) => {
     setReminders((prev) => {
-      // Avoid duplicates by medicine name & session
       const exists = prev.some(
         (x) => x.medicineName === r.medicineName && x.sessionId === r.sessionId
       );
       if (exists) return prev;
-      return [...prev, { ...r, id: genId() }];
+      return [
+        ...prev,
+        {
+          ...r,
+          id: genId('rem'),
+          frequencyKey: r.frequencyKey ?? 'custom',
+          leadTime: r.leadTime ?? 15,
+        },
+      ];
     });
   }, []);
 
-  /** Bulk-import suggestions from a prescription without duplicates */
+  const updateReminder = useCallback((id: string, r: Omit<Reminder, 'id'>) => {
+    // Clear fired keys for this reminder so new times get scheduled fresh
+    firedRef.current.forEach((key) => {
+      if (key.startsWith(id)) firedRef.current.delete(key);
+    });
+    setReminders((prev) =>
+      prev.map((x) => (x.id === id ? { ...r, id } : x))
+    );
+  }, []);
+
   const addRemindersFromPrescription = useCallback(
     (suggestions: Omit<Reminder, 'id'>[]) => {
       setReminders((prev) => {
@@ -69,7 +181,14 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
           const exists = next.some(
             (x) => x.medicineName === s.medicineName && x.sessionId === s.sessionId
           );
-          if (!exists) next.push({ ...s, id: genId() });
+          if (!exists) {
+            next.push({
+              ...s,
+              id: genId('rem'),
+              frequencyKey: (s as any).frequencyKey ?? 'custom',
+              leadTime: (s as any).leadTime ?? 15,
+            });
+          }
         }
         return next;
       });
@@ -84,6 +203,9 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateTime = useCallback((id: string, timeIndex: number, time: string) => {
+    firedRef.current.forEach((key) => {
+      if (key.startsWith(id)) firedRef.current.delete(key);
+    });
     setReminders((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r;
@@ -95,32 +217,57 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const removeReminder = useCallback((id: string) => {
+    firedRef.current.forEach((key) => {
+      if (key.startsWith(id)) firedRef.current.delete(key);
+    });
     setReminders((prev) => prev.filter((r) => r.id !== id));
+    setNotifications((prev) => prev.filter((n) => n.reminderId !== id));
   }, []);
+
+  // ── Notification management ────────────────────────────────
+
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, dismissed: true } : n))
+    );
+  }, []);
+
+  const clearAllNotifications = useCallback(() => {
+    setNotifications([]);
+  }, []);
+
+  // ── Derived ───────────────────────────────────────────────
 
   const activeCount = useMemo(
     () => reminders.filter((r) => r.enabled).length,
     [reminders]
   );
 
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.dismissed).length,
+    [notifications]
+  );
+
   const value: RemindersContextType = useMemo(
     () => ({
       reminders,
       activeCount,
+      notifications,
+      unreadCount,
       addReminder,
+      updateReminder,
       addRemindersFromPrescription,
       toggleReminder,
       updateTime,
       removeReminder,
+      dismissNotification,
+      clearAllNotifications,
     }),
     [
-      reminders,
-      activeCount,
-      addReminder,
-      addRemindersFromPrescription,
-      toggleReminder,
-      updateTime,
-      removeReminder,
+      reminders, activeCount, notifications, unreadCount,
+      addReminder, updateReminder, addRemindersFromPrescription,
+      toggleReminder, updateTime, removeReminder,
+      dismissNotification, clearAllNotifications,
     ]
   );
 
@@ -138,3 +285,6 @@ export function useReminders() {
   if (!ctx) throw new Error('useReminders must be used inside RemindersProvider');
   return ctx;
 }
+
+
+

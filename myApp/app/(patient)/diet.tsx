@@ -27,6 +27,7 @@ import { MealType } from '@/types/diet';
 import { useReminders, Reminder } from '@/context/RemindersContext';
 import { useSession } from '@/context/SessionContext';
 import AIDietPlanner from '@/components/AIDietPlanner';
+import { AddReminderModal } from './diet/components/AddReminderModal';
 
 type DietTab = 'tracker' | 'ai';
 
@@ -40,11 +41,13 @@ export default function DietScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showEditReminder, setShowEditReminder] = useState<{ rem: Reminder; timeIndex: number } | null>(null);
   const [editTime, setEditTime] = useState('');
+  const [showAddReminder, setShowAddReminder] = useState(false);
+  const [editingReminder, setEditingReminder] = useState<Reminder | null>(null);
   const [activeTab, setActiveTab] = useState<DietTab>('tracker');
 
   const { dietData, loading, error, refetch, toggleMealStatus, addMeal } =
     useDietData(selectedDate);
-  const { reminders, activeCount, addRemindersFromPrescription, toggleReminder, updateTime, removeReminder } =
+  const { reminders, activeCount, addReminder, updateReminder, addRemindersFromPrescription, toggleReminder, updateTime, removeReminder } =
     useReminders();
   const { prescriptions, sessions } = useSession();
 
@@ -63,8 +66,10 @@ export default function DietScreen() {
         return {
           medicineName: m.name,
           dosage: m.dosage,
+          frequencyKey: 'custom' as const,
           frequency: m.frequency,
           times,
+          leadTime: 15,
           enabled: true,
           sessionId: p.sessionId,
           doctorName: session?.doctorName ?? p.doctorName ?? '',
@@ -201,6 +206,13 @@ export default function DietScreen() {
                 </View>
               )}
             </View>
+            <TouchableOpacity
+              style={styles.addReminderBtn}
+              onPress={() => { setEditingReminder(null); setShowAddReminder(true); }}
+            >
+              <Ionicons name="add" size={15} color="#1B4F8A" />
+              <Text style={styles.addReminderBtnText}>Add Reminder</Text>
+            </TouchableOpacity>
           </View>
 
           {reminders.length === 0 ? (
@@ -224,7 +236,7 @@ export default function DietScreen() {
                       {rem.medicineName}
                     </Text>
                     <Text style={styles.reminderMeta}>
-                      {rem.dosage} · {rem.frequency}
+                      {rem.dosage ? `${rem.dosage} · ` : ''}{rem.frequency}
                     </Text>
                     {rem.doctorName ? (
                       <Text style={styles.reminderDoctor}>Dr. {rem.doctorName}</Text>
@@ -237,6 +249,13 @@ export default function DietScreen() {
                       trackColor={{ false: '#E2E8F0', true: '#BFDBFE' }}
                       thumbColor={rem.enabled ? '#1B4F8A' : '#94A3B8'}
                     />
+                    {/* Edit button */}
+                    <TouchableOpacity
+                      style={styles.reminderEditBtn}
+                      onPress={() => { setEditingReminder(rem); setShowAddReminder(true); }}
+                    >
+                      <Ionicons name="create-outline" size={16} color="#0369A1" />
+                    </TouchableOpacity>
                     <TouchableOpacity
                       style={styles.reminderDeleteBtn}
                       onPress={() => {
@@ -314,6 +333,20 @@ export default function DietScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Add Reminder Modal */}
+      <AddReminderModal
+        visible={showAddReminder}
+        onClose={() => { setShowAddReminder(false); setEditingReminder(null); }}
+        editingReminder={editingReminder}
+        onSave={(r) => {
+          if (editingReminder) {
+            updateReminder(editingReminder.id, r);
+          } else {
+            addReminder(r);
+          }
+        }}
+      />
 
       {/* Add Meal Modal */}
       <AddMealModal
@@ -418,7 +451,7 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   headerTitle: {
-    fontSize: 30,
+    fontSize: 25,
     fontWeight: '700',
     color: '#1E293B',
     marginTop: 5,
@@ -523,6 +556,23 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  addReminderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    gap: 3,
+  },
+  addReminderBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1B4F8A',
   },
   remindersTitleRow: {
     flexDirection: 'row',
@@ -608,6 +658,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  reminderEditBtn: {
+    width: 32,
+    height: 32,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   reminderDeleteBtn: {
     width: 32,
