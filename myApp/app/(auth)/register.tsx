@@ -15,8 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { authApi } from '@/api/authApi';
-import { useAuth } from '@/context/AuthContext';
-import { setAccessToken, setRefreshToken } from '@/api/tokenStorage';
+
 
 type Gender = 'male' | 'female' | 'other';
 
@@ -34,7 +33,6 @@ interface FormData {
 
 export default function RegisterScreen() {
   const router = useRouter();
-  const { restoreToken } = useAuth();
   const [currentStep, setCurrentStep] = useState(1);
   const [otpToken, setOtpToken] = useState<string>('');
   const [formData, setFormData] = useState<FormData>({
@@ -182,8 +180,10 @@ export default function RegisterScreen() {
       setResendTimer(45);
       Alert.alert('OTP Sent', 'Check your email for the verification code');
     } catch (err: any) {
-      setError(err.message || 'Registration failed. Please try again.');
-      Alert.alert('Error', err.message || 'Registration failed');
+      const msg = err.status === 409 || err.message?.includes('409')
+        ? 'This email is already registered. Please login instead.'
+        : err.message || 'Registration failed. Please try with a new email.';
+      setError(msg);
     } finally {
       setIsLoading(false);
     }
@@ -219,21 +219,13 @@ export default function RegisterScreen() {
     setIsLoading(true);
 
     try {
-      const result = await authApi.setMpin(
+      await authApi.setMpin(
         otpToken,
         formData.mpin,
         formData.confirmMpin,
       );
 
-      // Store tokens so the auth context can pick them up
-      setAccessToken(result.access_token);
-      await setRefreshToken(result.refresh_token);
-
-      // Trigger auth restore which will detect the new tokens
-      await restoreToken();
-
-      // No need to navigate — AuthContext will flip isAuthenticated
-      // and _layout.tsx will route to the appropriate home screen.
+      router.replace('./login' as any);
     } catch (err: any) {
       setError(err.message || 'Failed to set MPIN. Please try again.');
       Alert.alert('Error', err.message || 'Failed to set MPIN');
@@ -1007,12 +999,13 @@ const styles = StyleSheet.create({
   },
   otpInput: {
     flex: 1,
-    aspectRatio: 1,
+    minWidth: 0,
+    height: 52,
     backgroundColor: '#F9FAFB',
     borderWidth: 1,
     borderColor: '#E5E7EB',
     borderRadius: 12,
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: '600',
     color: '#1F2937',
     textAlign: 'center',

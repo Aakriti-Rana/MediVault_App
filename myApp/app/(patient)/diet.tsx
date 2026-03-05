@@ -418,15 +418,16 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   headerTitle: {
-    fontSize: 20,
+    fontSize: 30,
     fontWeight: '700',
     color: '#1E293B',
-    marginTop: 20,
-    marginBottom: 4,
+    marginTop: 5,
+    marginBottom: 5,
   },
   headerSubtitle: {
-    fontSize: 13,
+    fontSize: 15,
     color: '#1B4F8A',
+    marginBottom:15,
   },
   tabBar: {
     flexDirection: 'row',

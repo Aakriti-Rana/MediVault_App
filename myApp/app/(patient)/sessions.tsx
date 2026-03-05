@@ -186,12 +186,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 16,
+    backgroundColor: '#F8FAFC',
+
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 30,
     fontWeight: '700',
     color: '#1E293B',
-    marginTop: 30,
+    marginTop: 5,
   },
   activeBadge: {
     backgroundColor: '#2563EB',
