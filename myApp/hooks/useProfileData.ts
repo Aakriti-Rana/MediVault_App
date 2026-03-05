@@ -57,6 +57,9 @@ export const useProfileData = (): UseProfileDataReturn => {
   }, []);
 
   const calculateBMI = useCallback((weight: number, height: number): BMIInfo => {
+    if (!weight || !height || height <= 0 || weight <= 0) {
+      return { value: 0, category: 'N/A', color: '#94A3B8' };
+    }
     const heightInMeters = height / 100;
     const bmi = weight / (heightInMeters * heightInMeters);
     const bmiValue = Math.round(bmi * 10) / 10;

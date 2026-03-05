@@ -24,7 +24,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSession } from '@/context/SessionContext';
-import { SESSION_STATUS_CONFIG, Prescription, LabOrder, VitalRecord, AIChatMessage, SessionStatus } from '@/types/session';
+import { SESSION_STATUS_CONFIG, Prescription, LabOrder, VitalRecord, MedicalReport, AIChatMessage, SessionStatus } from '@/types/session';
+import { LoadingScreen } from '@/components/ui/StateScreens';
 
 // ── Palette ─────────────────────────────────────────────────
 const C = {
@@ -47,12 +48,13 @@ const C = {
   urgentSoft:  '#FEF2F2',
 };
 
-type TabKey = 'rx' | 'lab' | 'vitals' | 'ai';
+type TabKey = 'rx' | 'lab' | 'vitals' | 'docs' | 'ai';
 
 const TABS: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'rx',     label: 'Rx',     icon: 'medical-outline' },
   { key: 'lab',    label: 'Lab',    icon: 'flask-outline' },
   { key: 'vitals', label: 'Vitals', icon: 'pulse-outline' },
+  { key: 'docs',   label: 'Docs',   icon: 'document-text-outline' },
   { key: 'ai',     label: 'AI',     icon: 'sparkles-outline' },
 ];
 
@@ -588,6 +590,58 @@ function VitalChip({ label, value, unit }: { label: string; value: string; unit:
   );
 }
 
+// ── Doctor Documents Tab ──────────────────────────────────────
+function DoctorDocsTab({ reports }: { reports: MedicalReport[] }) {
+  const FILE_ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
+    pdf:   'document-outline',
+    jpg:   'image-outline',
+    png:   'image-outline',
+    dicom: 'pulse-outline',
+  };
+  const CATEGORY_COLOR: Record<string, string> = {
+    BLOOD_TEST: C.primary,
+    IMAGING:    C.info,
+    ECG:        C.sub,
+    PATHOLOGY:  C.sub,
+    OTHER:      C.muted,
+  };
+
+  function shortDate(iso: string) {
+    return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  function sizeLabel(kb: number) {
+    return kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`;
+  }
+
+  return (
+    <View style={ts.tabPane}>
+      {reports.length === 0 ? (
+        <View style={ts.emptyPane}>
+          <Ionicons name="document-text-outline" size={36} color={C.border} />
+          <Text style={ts.emptyPaneText}>No documents uploaded by patient</Text>
+        </View>
+      ) : (
+        reports.map((r) => {
+          const catColor = CATEGORY_COLOR[r.category] ?? C.muted;
+          return (
+            <View key={r.id} style={ts.docCard}>
+              <View style={[ts.docIconWrap, { backgroundColor: catColor + '18' }]}>
+                <Ionicons name={FILE_ICON[r.fileType] ?? 'document-outline'} size={22} color={catColor} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={ts.docName} numberOfLines={1}>{r.fileName}</Text>
+                <Text style={ts.docMeta}>
+                  {r.category.replace('_', ' ')} · {sizeLabel(r.fileSizeKB)} · {shortDate(r.uploadedAt)}
+                </Text>
+              </View>
+            </View>
+          );
+        })
+      )}
+    </View>
+  );
+}
+
 // ── Doctor AI Chat Tab ────────────────────────────────────────
 function DoctorAIChatTab({
   sessionId,
@@ -704,6 +758,7 @@ export default function DoctorPatientSessionScreen() {
     getSessionPrescriptions,
     getSessionLabOrders,
     getSessionVitals,
+    getSessionReports,
     doctorChats,
     createPrescription,
     orderLab,
@@ -711,6 +766,8 @@ export default function DoctorPatientSessionScreen() {
     updateSessionStatus,
     sendDoctorAiMessage,
     loadSessionDetails,
+    detailsLoading,
+    isLoading,
   } = useSession();
   const [activeTab, setActiveTab] = useState<TabKey>('rx');
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
@@ -732,16 +789,36 @@ export default function DoctorPatientSessionScreen() {
   const prescriptions = getSessionPrescriptions(id);
   const labOrders    = getSessionLabOrders(id);
   const vitals       = getSessionVitals ? getSessionVitals(id) : [];
+  const reports      = getSessionReports ? getSessionReports(id) : [];
   const aiMessages   = doctorChats[id] ?? [];
 
   if (!session) {
+    // Still loading — show spinner instead of "not found".
+    // Check both the original ID (appointment _id) and any alias (encounter _id)
+    // because detailsLoading tracks the original route param.
+    if (isLoading || detailsLoading.has(id) || detailsLoading.size > 0) {
+      return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+          <LoadingScreen message="Loading session..." />
+        </SafeAreaView>
+      );
+    }
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={styles.centrePane}>
           <Ionicons name="alert-circle-outline" size={48} color={C.muted} />
           <Text style={{ color: C.sub, marginTop: 12 }}>Session not found</Text>
-          <TouchableOpacity style={{ marginTop: 16 }} onPress={() => router.back()}>
-            <Text style={{ color: C.primary, fontWeight: '600' }}>Go Back</Text>
+          <TouchableOpacity
+            style={{ marginTop: 16 }}
+            onPress={() => {
+              // Retry loading session details before going back
+              loadSessionDetails(id);
+            }}
+          >
+            <Text style={{ color: C.primary, fontWeight: '600' }}>Retry</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={{ marginTop: 8 }} onPress={() => router.back()}>
+            <Text style={{ color: C.muted, fontWeight: '600' }}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -832,7 +909,8 @@ export default function DoctorPatientSessionScreen() {
             const badge =
               tab.key === 'rx'  ? prescriptions.length :
               tab.key === 'lab' ? labOrders.length     :
-              tab.key === 'vitals' ? vitals.length     : 0;
+              tab.key === 'vitals' ? vitals.length     :
+              tab.key === 'docs'   ? reports.length    : 0;
             return (
               <TouchableOpacity
                 key={tab.key}
@@ -877,6 +955,11 @@ export default function DoctorPatientSessionScreen() {
                 vitals={vitals}
                 onRecord={handleRecordVitals}
               />
+            </ScrollView>
+          )}
+          {activeTab === 'docs' && (
+            <ScrollView contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+              <DoctorDocsTab reports={reports} />
             </ScrollView>
           )}
           {activeTab === 'ai' && (
@@ -1142,6 +1225,21 @@ const ts = StyleSheet.create({
   vitalChipValue: { fontSize: 16, fontWeight: '800', color: C.primary },
   vitalChipUnit:  { fontSize: 9,  color: C.muted },
   vitalNotes:     { fontSize: 12, color: C.sub, fontStyle: 'italic' },
+
+  // Document vault (read-only for doctor)
+  docCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+  },
+  docIconWrap: { width: 44, height: 44, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  docName:     { fontSize: 13, fontWeight: '600', color: C.text, marginBottom: 3 },
+  docMeta:     { fontSize: 11, color: C.muted },
 
   // AI chat
   disclaimer: {

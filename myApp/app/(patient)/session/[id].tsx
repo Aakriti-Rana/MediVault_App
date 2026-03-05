@@ -4,7 +4,7 @@
  * All data (reports, prescriptions, labs, AI chat) is fetched via
  * SessionContext — replace context calls with API calls when backend is ready.
  */
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -24,13 +24,16 @@ import { StatusBar } from 'expo-status-bar';
 import * as DocumentPicker from 'expo-document-picker';
 import { useSession } from '@/context/SessionContext';
 import { useAuth } from '@/context/AuthContext';
+import { LoadingScreen } from '@/components/ui/StateScreens';
 import {
   SESSION_STATUS_CONFIG,
   MedicalReport,
   Prescription,
   LabOrder,
+  VitalRecord,
   AIChatMessage,
 } from '@/types/session';
+import { ragbotApi, ConversationTurn } from '@/api/ragbotApi';
 
 // ── Palette ─────────────────────────────────────────────────
 const C = {
@@ -51,10 +54,11 @@ const C = {
   greenSoft:   '#DCFCE7',
 };
 
-type TabKey = 'reports' | 'ai' | 'rx' | 'lab';
+type TabKey = 'reports' | 'vitals' | 'ai' | 'rx' | 'lab';
 
 const TABS: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'reports', label: 'Reports',  icon: 'document-text-outline' },
+  { key: 'vitals',  label: 'Vitals',   icon: 'pulse-outline' },
   { key: 'ai',      label: 'AI Chat',  icon: 'chatbubbles-outline' },
   { key: 'rx',      label: 'Rx',       icon: 'medical-outline' },
   { key: 'lab',     label: 'Lab',      icon: 'flask-outline' },
@@ -143,31 +147,71 @@ function ReportsTab({
   );
 }
 
-// ── AI Chat Tab (patient mode) ────────────────────────────────
+// ── AI Chat Tab (patient mode) — backed by medical-ragbot microservice ──────
 function AIChatTab({
   sessionId,
-  messages,
-  onSend,
+  patientId,
 }: {
   sessionId: string;
-  messages: AIChatMessage[];
-  onSend: (msg: string) => Promise<void>;
+  patientId: string;
 }) {
+  const [messages, setMessages] = useState<AIChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // Keep conversation history for multi-turn context (last 10 turns max)
+  const historyRef = useRef<ConversationTurn[]>([]);
   const scrollRef = useRef<ScrollView>(null);
+
+  const scrollToBottom = () =>
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+
+  const appendMsg = (role: AIChatMessage['role'], content: string) => {
+    const msg: AIChatMessage = {
+      id: `${role}-${Date.now()}`,
+      role,
+      content,
+      timestamp: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, msg]);
+    return msg;
+  };
 
   const handleSend = async () => {
     const text = input.trim();
     if (!text || busy) return;
     setInput('');
     setBusy(true);
+
+    appendMsg('user', text);
+    // Optimistically add to history
+    historyRef.current = [...historyRef.current, { role: 'user', content: text }];
+
     try {
-      await onSend(text);
+      // Send last 10 turns to avoid token overflow
+      const history = historyRef.current.slice(-10);
+      const { answer, sources } = await ragbotApi.query(patientId, text, history);
+
+      // Append source filenames as a footer if any
+      let display = answer;
+      if (sources?.length > 0) {
+        const srcNames = [...new Set(sources.map((s) => s.filename))].join(', ');
+        display += `\n\n📄 Sources: ${srcNames}`;
+      }
+
+      historyRef.current = [...historyRef.current, { role: 'assistant', content: answer }];
+      appendMsg('assistant', display);
+    } catch (err: any) {
+      // Pop the user turn from history since the exchange failed
+      historyRef.current = historyRef.current.slice(0, -1);
+      const errText =
+        err?.message?.includes('No medical records')
+          ? 'No documents found. Please upload your medical reports in the Reports tab first.'
+          : err?.message || 'Something went wrong. Please try again.';
+      appendMsg('assistant', errText);
     } finally {
       setBusy(false);
+      scrollToBottom();
     }
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
   const suggestions = ['What does my LDL mean?', 'Explain my ECG result', 'What is Aspirin for?'];
@@ -182,7 +226,7 @@ function AIChatTab({
       <View style={ts.disclaimer}>
         <Ionicons name="information-circle-outline" size={14} color={C.info} />
         <Text style={ts.disclaimerText}>
-          AI responses are for informational purposes only. Always follow your doctor's advice.
+          AI responses are based on your uploaded medical documents. Always follow your doctor's advice.
         </Text>
       </View>
 
@@ -198,6 +242,9 @@ function AIChatTab({
           <View style={ts.chatEmpty}>
             <Ionicons name="chatbubbles-outline" size={36} color={C.border} />
             <Text style={ts.emptyPaneText}>Ask about your reports, medicines…</Text>
+            <Text style={[ts.emptyPaneHint, { marginTop: 4 }]}>
+              Upload your medical PDFs in the Reports tab to get personalised answers.
+            </Text>
             <View style={ts.suggestionRow}>
               {suggestions.map((s) => (
                 <TouchableOpacity key={s} style={ts.suggestion} onPress={() => setInput(s)}>
@@ -442,6 +489,52 @@ function LabTab({ labOrders }: { labOrders: LabOrder[] }) {
   );
 }
 
+// ── Patient Vitals Tab (read-only) ────────────────────────────
+function PatientVitalsTab({ vitals }: { vitals: VitalRecord[] }) {
+  function VitalChip({ label, value, unit }: { label: string; value: string; unit: string }) {
+    return (
+      <View style={ts.vitalChip}>
+        <Text style={ts.vitalChipLabel}>{label}</Text>
+        <Text style={ts.vitalChipValue}>{value}</Text>
+        <Text style={ts.vitalChipUnit}>{unit}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={ts.tabPane}>
+      {vitals.length === 0 ? (
+        <View style={ts.emptyPane}>
+          <Ionicons name="pulse-outline" size={36} color={C.border} />
+          <Text style={ts.emptyPaneText}>No vitals recorded yet</Text>
+          <Text style={ts.emptyPaneHint}>Your doctor will record vitals during your visit.</Text>
+        </View>
+      ) : (
+        vitals.map((v) => (
+          <View key={v.id} style={ts.vitalCard}>
+            <View style={ts.vitalDateRow}>
+              <Ionicons name="time-outline" size={13} color={C.muted} />
+              <Text style={ts.vitalDate}>
+                {new Date(v.recordedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                {' · '}
+                {new Date(v.recordedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+              </Text>
+            </View>
+            <View style={ts.vitalGrid}>
+              {(v.bpSystolic && v.bpDiastolic) ? <VitalChip label="BP"    value={`${v.bpSystolic}/${v.bpDiastolic}`} unit="mmHg" /> : null}
+              {v.pulse  ? <VitalChip label="Pulse" value={String(v.pulse)}      unit="bpm" /> : null}
+              {v.temp   ? <VitalChip label="Temp"  value={String(v.temp)}       unit="°C" /> : null}
+              {v.spo2   ? <VitalChip label="SpO₂"  value={String(v.spo2)}       unit="%" /> : null}
+              {v.weight ? <VitalChip label="Wt"    value={String(v.weight)}     unit="kg" /> : null}
+              {v.height ? <VitalChip label="Ht"    value={String(v.height)}     unit="cm" /> : null}
+            </View>
+          </View>
+        ))
+      )}
+    </View>
+  );
+}
+
 // ── Main Screen ──────────────────────────────────────────────
 export default function PatientSessionDetailScreen() {
   const router = useRouter();
@@ -453,19 +546,59 @@ export default function PatientSessionDetailScreen() {
     getSessionReports,
     getSessionPrescriptions,
     getSessionLabOrders,
+    getSessionVitals,
     patientChats,
     uploadReport,
     deleteReport,
     removeSession,
     sendPatientAiMessage,
     loadSessionDetails,
+    detailsLoading,
+    isLoading,
   } = useSession();
   const [activeTab, setActiveTab] = useState<TabKey>('reports');
+  // Ragbot-backed reports (uploaded PDFs ingested into the vector store)
+  const [ragDocs, setRagDocs] = useState<MedicalReport[]>([]);
 
   // Load prescriptions, labs, vitals from backend on mount
   useEffect(() => {
     if (id) loadSessionDetails(id);
   }, [id]);
+
+  // Load patient documents from the RAG bot on mount (and after uploads/deletes)
+  const loadRagDocs = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const docs = await ragbotApi.getDocuments(userId);
+      setRagDocs(
+        docs.map((doc) => ({
+          id: doc.doc_id,
+          sessionId: id,
+          fileName: doc.filename,
+          fileType: (doc.filename.toLowerCase().endsWith('.png')
+            ? 'png'
+            : doc.filename.toLowerCase().match(/\.(jpg|jpeg)$/)
+            ? 'jpg'
+            : 'pdf') as MedicalReport['fileType'],
+          // Rough size estimate from chunk count (each chunk ~5 KB)
+          fileSizeKB: doc.chunks * 5,
+          uploadedAt: doc.ingested_at ?? new Date().toISOString(),
+          uploadedBy: userId,
+          category: (doc.document_type === 'lab_report'
+            ? 'BLOOD_TEST'
+            : doc.document_type === 'imaging'
+            ? 'IMAGING'
+            : 'OTHER') as MedicalReport['category'],
+        }))
+      );
+    } catch {
+      // RAG bot may be offline — silently ignore so the rest of the screen still works
+    }
+  }, [userId, id]);
+
+  useEffect(() => {
+    loadRagDocs();
+  }, [loadRagDocs]);
 
   if (!id) {
     return (
@@ -481,9 +614,18 @@ export default function PatientSessionDetailScreen() {
   const reports      = getSessionReports(id);
   const prescriptions = getSessionPrescriptions(id);
   const labOrders    = getSessionLabOrders(id);
+  const vitals       = getSessionVitals ? getSessionVitals(id) : [];
   const aiMessages   = patientChats[id] ?? [];
 
   if (!session) {
+    // Still loading — show spinner instead of "not found"
+    if (isLoading || detailsLoading.has(id)) {
+      return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+          <LoadingScreen message="Loading session..." />
+        </SafeAreaView>
+      );
+    }
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
         <View style={styles.centrePane}>
@@ -499,7 +641,7 @@ export default function PatientSessionDetailScreen() {
 
   const cfg = SESSION_STATUS_CONFIG[session.status];
 
-  // Upload report — opens native file picker
+  // Upload report — ingests into the RAG bot vector store
   const handleUpload = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -509,11 +651,39 @@ export default function PatientSessionDetailScreen() {
       });
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const file = result.assets[0];
+        // Auto-detect document type from filename keywords
+        const nameLower = file.name.toLowerCase();
+        const documentType =
+          nameLower.includes('lab') || nameLower.includes('result') || nameLower.includes('blood')
+            ? 'lab_report'
+            : nameLower.includes('prescription') || nameLower.includes('rx')
+            ? 'prescription'
+            : nameLower.includes('discharge')
+            ? 'discharge_summary'
+            : nameLower.includes('consult') || nameLower.includes('note')
+            ? 'consultation_note'
+            : 'other';
+
+        const data = await ragbotApi.ingestPdf(
+          userId,
+          { uri: file.uri, name: file.name, mimeType: file.mimeType, size: file.size },
+          documentType,
+          id, // source_encounter_id = current sessionId
+        );
+
+        // Add to local state immediately (no need to reload from server)
         const ext = (file.name.split('.').pop() ?? 'pdf').toLowerCase();
-        const fileType: MedicalReport['fileType'] =
-          ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : 'pdf';
-        const sizeKB = Math.round((file.size ?? 0) / 1024) || 100;
-        await uploadReport(id, file.name, fileType, sizeKB, 'OTHER', userId);
+        const newReport: MedicalReport = {
+          id: data.doc_id,
+          sessionId: id,
+          fileName: file.name,
+          fileType: ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : 'pdf',
+          fileSizeKB: Math.round((file.size ?? 0) / 1024) || 100,
+          uploadedAt: new Date().toISOString(),
+          uploadedBy: userId,
+          category: documentType === 'lab_report' ? 'BLOOD_TEST' : 'OTHER',
+        };
+        setRagDocs((prev) => [newReport, ...prev]);
       }
     } catch (err: any) {
       const msg = err?.message || 'Failed to upload file';
@@ -521,6 +691,21 @@ export default function PatientSessionDetailScreen() {
         window.alert(msg);
       } else {
         Alert.alert('Upload Failed', msg);
+      }
+    }
+  };
+
+  // Delete a ragbot document by its doc_id
+  const handleDeleteRagDoc = async (docId: string) => {
+    try {
+      await ragbotApi.deleteDocument(userId, docId);
+      setRagDocs((prev) => prev.filter((r) => r.id !== docId));
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to delete report';
+      if (Platform.OS === 'web') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Delete Failed', msg);
       }
     }
   };
@@ -590,6 +775,7 @@ export default function PatientSessionDetailScreen() {
             const isActive = activeTab === tab.key;
             const badge =
               tab.key === 'reports' ? reports.length :
+              tab.key === 'vitals'  ? vitals.length  :
               tab.key === 'rx'      ? prescriptions.length :
               tab.key === 'lab'     ? labOrders.length : 0;
             return (
@@ -621,17 +807,21 @@ export default function PatientSessionDetailScreen() {
             <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
               <ReportsTab
                 sessionId={id}
-                reports={reports}
+                reports={ragDocs}
                 onUpload={handleUpload}
-                onDelete={(rid) => deleteReport(rid)}
+                onDelete={handleDeleteRagDoc}
               />
+            </ScrollView>
+          )}
+          {activeTab === 'vitals' && (
+            <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+              <PatientVitalsTab vitals={vitals} />
             </ScrollView>
           )}
           {activeTab === 'ai' && (
             <AIChatTab
               sessionId={id}
-              messages={aiMessages}
-              onSend={(msg) => sendPatientAiMessage(id, msg)}
+              patientId={userId}
             />
           )}
           {activeTab === 'rx' && (
@@ -903,4 +1093,28 @@ const ts = StyleSheet.create({
     borderRadius: 8,
   },
   abnormalNoteText:{ flex: 1, fontSize: 11, color: C.red, lineHeight: 15 },
+
+  /* Vitals */
+  vitalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: C.border,
+    gap: 8,
+  },
+  vitalDateRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  vitalDate:    { fontSize: 11, color: C.muted, fontWeight: '500' },
+  vitalGrid:    { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  vitalChip: {
+    backgroundColor: C.primarySoft,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    alignItems: 'center',
+    minWidth: 60,
+  },
+  vitalChipLabel: { fontSize: 9,  fontWeight: '700', color: C.muted },
+  vitalChipValue: { fontSize: 16, fontWeight: '800', color: C.primary },
+  vitalChipUnit:  { fontSize: 9,  color: C.muted },
 });

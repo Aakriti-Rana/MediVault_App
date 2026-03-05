@@ -126,10 +126,14 @@ export const patientApi = {
   },
 
   /**
-   * Mark medicine as taken — no backend endpoint; tracked locally in the UI
+   * Mark medicine as taken
    */
-  markMedicineTaken: async (_medicineId: string): Promise<void> => {
-    // No backend endpoint — medicine adherence is tracked in local state
-    return;
+  markMedicineTaken: async (medicineId: string): Promise<void> => {
+    try {
+      await apiClient.post('/notifications/medicine/mark-taken', { medicineId });
+    } catch (error: any) {
+      // Fail silently — adherence tracking is best-effort
+      console.warn('[patientApi] markMedicineTaken failed:', error?.message);
+    }
   },
 };

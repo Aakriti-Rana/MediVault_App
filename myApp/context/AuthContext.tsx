@@ -145,11 +145,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   // ── Login ──
-  const login = async (identifier: string, mpin: string) => {
+  const login = async (identifier: string, mpin: string, role?: string) => {
     try {
       dispatch({ type: 'SET_LOADING', isLoading: true });
 
-      const response = await authApi.login(identifier, mpin);
+      const response = await authApi.login(identifier, mpin, role);
 
       // Store tokens
       setAccessToken(response.access_token);
@@ -206,6 +206,7 @@ async function fetchUserProfile(role: string): Promise<User | null> {
       return {
         _id: d._id,
         patient_id: d.patient_id,
+        hospital_mrn: d.hospital_mrn,
         first_name: d.first_name,
         last_name: d.last_name,
         name: `${d.first_name} ${d.last_name}`,

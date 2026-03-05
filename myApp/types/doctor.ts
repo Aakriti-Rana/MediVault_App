@@ -34,6 +34,7 @@ export interface Patient {
   isPinned: boolean;
   lastVisit: string;
   latestSessionId: string;
+  latestAppointmentId: string;
 }
 
 export interface PatientsResponse {

@@ -6,12 +6,15 @@ import {
   clearAllTokens,
 } from './tokenStorage';
 
-// ─── Base URL – production backend on Render ───
-const API_BASE_URL = 'https://medivault-backend-0xjf.onrender.com/api/v1';
+// ─── Base URL – reads from environment variable, falls back to localhost for dev ───
+// Set EXPO_PUBLIC_API_URL in .env for production builds
+// On a physical device/emulator use the machine's LAN IP instead of localhost
+//   e.g. http://192.168.x.x:5000/api/v1  or  http://10.0.2.2:5000/api/v1 (Android emulator)
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 60_000, // 60 s – Render free-tier cold-starts can take 30-60 s
+  timeout: 90_000, // 90 s – allows for slow/cold-start servers
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -19,7 +22,9 @@ const apiClient: AxiosInstance = axios.create({
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const token = getAccessToken(); // sync — in memory
-    if (token && config.headers) {
+    // Only inject the access token when the caller hasn't already set
+    // its own Authorization header (e.g. set-mpin / reset-mpin pass an OTP token)
+    if (token && config.headers && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
@@ -88,11 +93,13 @@ apiClient.interceptors.response.use(
 
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
-        { refresh_token: refreshToken },
+        { refreshToken },
         { headers: { 'Content-Type': 'application/json' }, timeout: 60_000 },
       );
 
-      const newAccessToken: string = data.data?.access_token ?? data.access_token;
+      const newAccessToken: string =
+        data.data?.access_token ?? data.data?.accessToken ??
+        data.access_token ?? data.accessToken;
       setAccessToken(newAccessToken);
 
       processQueue(null, newAccessToken);

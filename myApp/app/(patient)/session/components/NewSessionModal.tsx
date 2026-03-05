@@ -212,3 +212,5 @@ const styles = StyleSheet.create({
   submitBtnDisabled: { opacity: 0.5 },
   submitBtnText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
 });
+
+export default NewSessionModal;

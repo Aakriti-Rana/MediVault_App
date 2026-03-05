@@ -26,6 +26,9 @@ import { AddMealModal } from './diet/components/AddMealModal';
 import { MealType } from '@/types/diet';
 import { useReminders, Reminder } from '@/context/RemindersContext';
 import { useSession } from '@/context/SessionContext';
+import AIDietPlanner from '@/components/AIDietPlanner';
+
+type DietTab = 'tracker' | 'ai';
 
 export default function DietScreen() {
   const router = useRouter();
@@ -37,6 +40,7 @@ export default function DietScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showEditReminder, setShowEditReminder] = useState<{ rem: Reminder; timeIndex: number } | null>(null);
   const [editTime, setEditTime] = useState('');
+  const [activeTab, setActiveTab] = useState<DietTab>('tracker');
 
   const { dietData, loading, error, refetch, toggleMealStatus, addMeal } =
     useDietData(selectedDate);
@@ -124,6 +128,51 @@ export default function DietScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
       <StatusBar style="dark" />
+
+      {/* ── Header + Tab Toggle ─────────────────────────── */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Diet Planner</Text>
+        <Text style={styles.headerSubtitle}>Track your daily nutrition</Text>
+
+        {/* Segmented tab bar */}
+        <View style={styles.tabBar}>
+          <TouchableOpacity
+            style={[styles.tabItem, activeTab === 'tracker' && styles.tabItemActive]}
+            onPress={() => setActiveTab('tracker')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="restaurant-outline"
+              size={16}
+              color={activeTab === 'tracker' ? '#1B4F8A' : '#64748B'}
+            />
+            <Text style={[styles.tabLabel, activeTab === 'tracker' && styles.tabLabelActive]}>
+              Meal Tracker
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tabItem, activeTab === 'ai' && styles.tabItemActive]}
+            onPress={() => setActiveTab('ai')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="sparkles-outline"
+              size={16}
+              color={activeTab === 'ai' ? '#1B4F8A' : '#64748B'}
+            />
+            <Text style={[styles.tabLabel, activeTab === 'ai' && styles.tabLabelActive]}>
+              AI Diet Plan
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* ── AI Diet Planner tab ─────────────────────────── */}
+      {activeTab === 'ai' ? (
+        <AIDietPlanner />
+      ) : (
+      /* ── Meal Tracker tab (existing content) ──────────── */
+      <>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -132,12 +181,6 @@ export default function DietScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Diet Planner</Text>
-          <Text style={styles.headerSubtitle}>Track your daily nutrition</Text>
-        </View>
-
         {/* Day Selector */}
         <DaySelector selectedDate={selectedDate} onDateChange={setSelectedDate} />
 
@@ -322,6 +365,8 @@ export default function DietScreen() {
           </View>
         </View>
       </Modal>
+      </>
+      )}
     </SafeAreaView>
   );
 }
@@ -382,6 +427,36 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: 13,
     color: '#1B4F8A',
+  },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#EDF2F7',
+    borderRadius: 12,
+    padding: 3,
+    marginTop: 14,
+  },
+  tabItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  tabItemActive: {
+    backgroundColor: '#FFFFFF',
+    boxShadow: '0px 1px 3px rgba(0,0,0,0.08)',
+    elevation: 2,
+  },
+  tabLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#64748B',
+  },
+  tabLabelActive: {
+    color: '#1B4F8A',
+    fontWeight: '600',
   },
   mealsHeader: {
     flexDirection: 'row',

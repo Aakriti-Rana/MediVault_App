@@ -84,7 +84,16 @@ function mapEncounterToSession(enc: any): DiagnosisSession {
     'Doctor');
 
   let status: SessionStatus = 'ACTIVE';
-  if (enc.status === 'DISCHARGED') status = 'CLOSED';
+  const backendStatus = enc.status?.toUpperCase?.() ?? '';
+  if (backendStatus === 'DISCHARGED' || backendStatus === 'TRANSFERRED' || backendStatus === 'CANCELLED') {
+    status = 'CLOSED';
+  } else if (backendStatus === 'AWAITING_DOCTOR') {
+    status = 'AWAITING_DOCTOR';
+  } else if (backendStatus === 'PRESCRIPTION_ISSUED') {
+    status = 'PRESCRIPTION_ISSUED';
+  } else if (backendStatus === 'CREATED') {
+    status = 'CREATED';
+  }
 
   return {
     id: enc._id,
@@ -203,6 +212,8 @@ interface SessionContextType {
   patientChats: Record<string, AIChatMessage[]>;
   doctorChats: Record<string, AIChatMessage[]>;
   isLoading: boolean;
+  sessionError: string | null;
+  detailsLoading: Set<string>;
 
   // Selectors
   getSession: (id: string) => DiagnosisSession | undefined;
@@ -249,31 +260,56 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const [patientChats, setPatientChats] = useState<Record<string, AIChatMessage[]>>({});
   const [doctorChats, setDoctorChats] = useState<Record<string, AIChatMessage[]>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState<Set<string>>(new Set());
 
   // Track which sessions have had details loaded (prescriptions/labs/vitals)
   const loadedDetailsRef = useRef<Set<string>>(new Set());
+
+  // Alias map: appointment _id → encounter _id (and vice-versa for sub-resources)
+  // When a doctor navigates from an appointment, the route param is the appointment _id,
+  // but the encounter stored in sessions[] has the encounter _id. This map resolves the mismatch.
+  const idAliasRef = useRef<Map<string, string>>(new Map());
+
+  /** Resolve an ID through the alias map — returns the canonical encounter _id */
+  const resolveId = useCallback((id: string): string => {
+    return idAliasRef.current.get(id) ?? id;
+  }, []);
 
   // ── Fetch session list from backend ─────────────────────────
   const fetchSessions = useCallback(async () => {
     if (!state.user || !state.isAuthenticated) return;
     try {
       setIsLoading(true);
+      setSessionError(null);
       const role = state.user.role;
       let data: any[] = [];
 
-      if (role === 'patient') {
-        // GET /encounters/mine — patient's own encounters
+      if (role === 'patient' || role === 'doctor') {
+        // GET /encounters/mine — returns encounters for the authenticated user
+        // For patients: encounters where patient_id matches
+        // For doctors: encounters where primary_doctor_id matches
         const res = await apiClient.get('/encounters/mine');
         data = unwrap<any[]>(res) ?? [];
       }
-      // Doctor/staff sessions are loaded per-patient via loadDoctorPatientSessions
-      // or via loadSessionDetails when navigating to a specific encounter
 
       if (Array.isArray(data)) {
-        setSessions(data.map(mapEncounterToSession));
+        const incoming = data.map(mapEncounterToSession);
+        // Merge: incoming (server truth) takes priority, but preserve any session
+        // injected by loadSessionDetails that the server hasn't returned yet
+        // (e.g. auto-created encounter still in-flight when fetchSessions query ran).
+        setSessions((prev) => {
+          const merged = new Map<string, DiagnosisSession>();
+          // Seed with previous state (preserves loadSessionDetails additions)
+          for (const s of prev) merged.set(s.id, s);
+          // Overwrite / add from server response
+          for (const s of incoming) merged.set(s.id, s);
+          return Array.from(merged.values());
+        });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[SessionContext] Failed to fetch sessions:', err);
+      setSessionError(err?.message || 'Failed to load sessions');
     } finally {
       setIsLoading(false);
     }
@@ -293,6 +329,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       setPatientChats({});
       setDoctorChats({});
       loadedDetailsRef.current.clear();
+      idAliasRef.current.clear();
     }
   }, [state.user?._id, state.isAuthenticated]);
 
@@ -301,26 +338,56 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     async (sessionId: string) => {
       if (!sessionId || loadedDetailsRef.current.has(sessionId)) return;
       loadedDetailsRef.current.add(sessionId);
+      setDetailsLoading((prev) => new Set(prev).add(sessionId));
+
+      // The effective ID to use for encounter-scoped sub-resource calls.
+      // If the route param is an appointment _id (doctor navigating from schedule),
+      // the backend returns the encounter with its real _id; we must use that.
+      let effectiveSessionId = sessionId;
 
       try {
         const session = sessions.find((s) => s.id === sessionId);
-        const patientId =
-          session?.patientId || state.user?.patient_id || state.user?._id;
+        // Also check alias: maybe fetchSessions already loaded this encounter under a different ID
+        const resolvedId = resolveId(sessionId);
+        const resolvedSession = resolvedId !== sessionId
+          ? sessions.find((s) => s.id === resolvedId)
+          : undefined;
+        const foundSession = session || resolvedSession;
+        if (resolvedSession && resolvedId !== sessionId) {
+          effectiveSessionId = resolvedId;
+        }
+
+        let patientId: string | undefined =
+          foundSession?.patientId || (state.user?.patient_id != null ? String(state.user.patient_id) : undefined) || (state.user?.role === 'patient' ? state.user?._id : undefined);
 
         // If the session isn't in our list yet (doctor navigating to an encounter),
         // fetch the encounter itself
-        if (!session) {
+        if (!foundSession) {
           try {
+            console.log(`[SessionContext] Session ${sessionId} not in list, fetching from backend...`);
             const encRes = await apiClient.get(`/encounters/${sessionId}`);
             const enc = unwrap<any>(encRes);
             if (enc) {
               const mapped = mapEncounterToSession(enc);
+              // Use the encounter's real _id for all sub-resource calls
+              effectiveSessionId = mapped.id || sessionId;
+              // Record alias so getSession(appointmentId) resolves to the encounter
+              if (effectiveSessionId !== sessionId) {
+                idAliasRef.current.set(sessionId, effectiveSessionId);
+                loadedDetailsRef.current.add(effectiveSessionId);
+              }
+              // Also update patientId from the freshly fetched encounter
+              if (mapped.patientId) {
+                patientId = mapped.patientId;
+              }
               setSessions((prev) => {
                 if (prev.some((s) => s.id === mapped.id)) return prev;
                 return [mapped, ...prev];
               });
+              console.log(`[SessionContext] Fetched encounter ${effectiveSessionId} for route param ${sessionId}`);
             }
-          } catch {
+          } catch (fetchErr: any) {
+            console.warn(`[SessionContext] Failed to fetch encounter for ${sessionId}:`, fetchErr?.message);
             /* encounter may not exist — selectors will return undefined */
           }
         }
@@ -328,7 +395,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         // Fetch prescriptions, vitals, lab orders in parallel
         const [rxData, vitalsData, labData] = await Promise.all([
           apiClient
-            .get(`/prescriptions/encounter/${sessionId}`)
+            .get(`/prescriptions/encounter/${effectiveSessionId}`)
             .then((res) => {
               const d = unwrap<any[]>(res);
               return Array.isArray(d) ? d.map(mapPrescription) : [];
@@ -336,7 +403,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
             .catch(() => [] as Prescription[]),
 
           apiClient
-            .get(`/vitals/encounter/${sessionId}`)
+            .get(`/vitals/encounter/${effectiveSessionId}`)
             .then((res) => {
               const d = unwrap<any[]>(res);
               return Array.isArray(d) ? d.map(mapVital) : [];
@@ -350,7 +417,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
                   const rawOrders = unwrap<any[]>(res) ?? [];
                   const filtered = rawOrders.filter(
                     (o: any) =>
-                      (o.encounter_id?._id ?? o.encounter_id) === sessionId,
+                      (o.encounter_id?._id ?? o.encounter_id) === effectiveSessionId,
                   );
                   return { orders: filtered, mapped: filtered.flatMap(mapLabOrders) };
                 })
@@ -405,7 +472,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
             }
             setLabOrders((prev) =>
               prev.map((o) => {
-                if (o.sessionId !== sessionId) return o;
+                if (o.sessionId !== effectiveSessionId) return o;
                 const baseId = o.id.split('-')[0];
                 const r = resultMap.get(baseId);
                 if (!r) return o;
@@ -429,36 +496,58 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       } catch (err) {
         console.warn('[SessionContext] Failed to load session details:', err);
         loadedDetailsRef.current.delete(sessionId); // allow retry
+        if (effectiveSessionId !== sessionId) loadedDetailsRef.current.delete(effectiveSessionId);
+      } finally {
+        setDetailsLoading((prev) => {
+          const next = new Set(prev);
+          next.delete(sessionId);
+          if (effectiveSessionId !== sessionId) next.delete(effectiveSessionId);
+          return next;
+        });
       }
     },
-    [sessions, state.user],
+    [sessions, state.user, resolveId],
   );
 
-  // ── Selectors ───────────────────────────────────────────────
+  // ── Selectors (resolve through alias map for appointment→encounter ID mismatches) ──
   const getSession = useCallback(
-    (id: string) => sessions.find((s) => s.id === id),
-    [sessions],
+    (id: string) => {
+      const resolved = resolveId(id);
+      return sessions.find((s) => s.id === resolved) ?? sessions.find((s) => s.id === id);
+    },
+    [sessions, resolveId],
   );
 
   const getSessionReports = useCallback(
-    (sessionId: string) => reports.filter((r) => r.sessionId === sessionId),
-    [reports],
+    (sessionId: string) => {
+      const resolved = resolveId(sessionId);
+      return reports.filter((r) => r.sessionId === resolved || r.sessionId === sessionId);
+    },
+    [reports, resolveId],
   );
 
   const getSessionPrescriptions = useCallback(
-    (sessionId: string) =>
-      prescriptions.filter((p) => p.sessionId === sessionId),
-    [prescriptions],
+    (sessionId: string) => {
+      const resolved = resolveId(sessionId);
+      return prescriptions.filter((p) => p.sessionId === resolved || p.sessionId === sessionId);
+    },
+    [prescriptions, resolveId],
   );
 
   const getSessionLabOrders = useCallback(
-    (sessionId: string) => labOrders.filter((l) => l.sessionId === sessionId),
-    [labOrders],
+    (sessionId: string) => {
+      const resolved = resolveId(sessionId);
+      return labOrders.filter((l) => l.sessionId === resolved || l.sessionId === sessionId);
+    },
+    [labOrders, resolveId],
   );
 
   const getSessionVitals = useCallback(
-    (sessionId: string) => vitals.filter((v) => v.sessionId === sessionId),
-    [vitals],
+    (sessionId: string) => {
+      const resolved = resolveId(sessionId);
+      return vitals.filter((v) => v.sessionId === resolved || v.sessionId === sessionId);
+    },
+    [vitals, resolveId],
   );
 
   const getPatientSessions = useCallback(
@@ -473,6 +562,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   const refreshSessions = useCallback(async () => {
     loadedDetailsRef.current.clear();
+    idAliasRef.current.clear();
     await fetchSessions();
   }, [fetchSessions]);
 
@@ -590,13 +680,15 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       notes?: string,
       followUpDate?: string,
     ): Promise<Prescription> => {
-      const session = sessions.find((s) => s.id === sessionId);
+      // Resolve alias: route param may be appointment _id, need encounter _id
+      const encounterId = resolveId(sessionId);
+      const session = sessions.find((s) => s.id === encounterId || s.id === sessionId);
       const patientId = session?.patientId;
       if (!patientId) throw new Error('Patient ID not found for this session.');
 
       // 1. Create prescription header
       const res = await apiClient.post('/prescriptions', {
-        encounter_id: sessionId,
+        encounter_id: encounterId,
         patient_id: patientId,
         notes: notes ?? '',
         date: new Date().toISOString().split('T')[0],
@@ -604,26 +696,27 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       const rxData = unwrap<any>(res);
       const prescriptionId = rxData._id;
 
-      // 2. Add items (requires drug_id — attempt with name, will log failures)
-      for (const med of medicinesInput) {
-        try {
-          await apiClient.post(`/prescriptions/${prescriptionId}/items`, {
-            drug_id: med.name, // Backend may need a real ObjectId
-            dose: med.dosage,
-            frequency: med.frequency,
-            duration: med.duration,
-            route: med.route ?? 'oral',
-            instructions: med.instructions ?? '',
-          });
-        } catch (err) {
-          console.warn('[SessionContext] Failed to add Rx item:', med.name, err);
-        }
+      // 2. Add items — wrap in { items: [...] } array as backend expects
+      const itemsPayload = medicinesInput.map((med) => ({
+        drug_id: med.name, // Backend resolves by name if not ObjectId
+        dose: med.dosage,
+        frequency: med.frequency,
+        duration: med.duration,
+        route: med.route ?? 'oral',
+        instructions: med.instructions ?? '',
+      }));
+      try {
+        await apiClient.post(`/prescriptions/${prescriptionId}/items`, {
+          items: itemsPayload,
+        });
+      } catch (err) {
+        console.warn('[SessionContext] Failed to add Rx items:', err);
       }
 
       // 3. Refetch to get populated data
       try {
         const fullRes = await apiClient.get(
-          `/prescriptions/encounter/${sessionId}`,
+          `/prescriptions/encounter/${encounterId}`,
         );
         const allRx = unwrap<any[]>(fullRes);
         if (Array.isArray(allRx)) {
@@ -642,7 +735,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       // Fallback — return locally built prescription
       const newRx: Prescription = {
         id: prescriptionId,
-        sessionId,
+        sessionId: encounterId,
         issuedAt: new Date().toISOString(),
         date: new Date().toISOString().split('T')[0],
         doctorId,
@@ -657,7 +750,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       setPrescriptions((prev) => [...prev, newRx]);
       return newRx;
     },
-    [sessions],
+    [sessions, resolveId],
   );
 
   const orderLab = useCallback(
@@ -666,20 +759,22 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       testName: string,
       priority: LabOrder['priority'],
     ): Promise<LabOrder> => {
-      const session = sessions.find((s) => s.id === sessionId);
+      // Resolve alias: route param may be appointment _id, need encounter _id
+      const encounterId = resolveId(sessionId);
+      const session = sessions.find((s) => s.id === encounterId || s.id === sessionId);
       const patientId = session?.patientId;
       if (!patientId)
         throw new Error('Patient ID not found for this session.');
 
-      // 1. Search lab test catalog for the test_id
-      let testId: string | null = null;
+      // 1. Search lab test catalog for the test_id (integer lab_test_id)
+      let testId: number | null = null;
       try {
         const searchRes = await apiClient.get('/lab/tests', {
           params: { search: testName, limit: 1 },
         });
         const tests = unwrap<any[]>(searchRes);
         if (Array.isArray(tests) && tests.length > 0) {
-          testId = tests[0]._id;
+          testId = tests[0].lab_test_id ?? tests[0]._id;
         }
       } catch {
         /* catalog not available */
@@ -691,18 +786,19 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         );
       }
 
-      // 2. Create the lab order
+      // 2. Create the lab order — backend validator expects test_ids array
       const res = await apiClient.post('/lab/orders', {
         patient_id: patientId,
-        encounter_id: sessionId,
-        tests: [{ test_id: testId }],
+        encounter_id: encounterId,
+        test_ids: [testId],
+        priority,
         notes: `Priority: ${priority}`,
       });
       const orderData = unwrap<any>(res);
 
       const newLab: LabOrder = {
         id: orderData._id,
-        sessionId,
+        sessionId: encounterId,
         testName,
         orderedAt: orderData.createdAt ?? new Date().toISOString(),
         priority,
@@ -712,7 +808,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       setLabOrders((prev) => [...prev, newLab]);
       return newLab;
     },
-    [sessions],
+    [sessions, resolveId],
   );
 
   const recordVitals = useCallback(
@@ -720,8 +816,10 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       sessionId: string,
       data: Omit<VitalRecord, 'id' | 'sessionId' | 'recordedAt'>,
     ): Promise<VitalRecord> => {
+      // Resolve alias: route param may be appointment _id, need encounter _id
+      const encounterId = resolveId(sessionId);
       const res = await apiClient.post('/vitals', {
-        encounter_id: sessionId,
+        encounter_id: encounterId,
         temperature: data.temp,
         pulse: data.pulse,
         bp_systolic: data.bpSystolic,
@@ -734,7 +832,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
       const newVital: VitalRecord = {
         id: vitalData._id ?? `vit-${uid()}`,
-        sessionId,
+        sessionId: encounterId,
         recordedAt:
           vitalData.recorded_at ??
           vitalData.createdAt ??
@@ -750,31 +848,34 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
       setVitals((prev) => [...prev, newVital]);
       return newVital;
     },
-    [],
+    [resolveId],
   );
 
   const updateSessionStatus = useCallback(
     async (sessionId: string, status: SessionStatus): Promise<void> => {
-      // Backend only supports DISCHARGED via PATCH /encounters/:id/status
-      if (status === 'CLOSED') {
-        try {
-          await apiClient.patch(`/encounters/${sessionId}/status`, {
-            status: 'DISCHARGED',
-          });
-        } catch (err) {
-          console.warn('[SessionContext] Discharge failed:', err);
-        }
+      const encounterId = resolveId(sessionId);
+      // Map frontend status labels to backend enum values
+      const backendStatus =
+        status === 'CLOSED' ? 'DISCHARGED' : status;
+
+      try {
+        await apiClient.patch(`/encounters/${encounterId}/status`, {
+          status: backendStatus,
+        });
+      } catch (err) {
+        console.warn('[SessionContext] Status update failed:', err);
       }
+
       // Update local state
       setSessions((prev) =>
         prev.map((s) =>
-          s.id === sessionId
+          s.id === encounterId || s.id === sessionId
             ? { ...s, status, updatedAt: new Date().toISOString() }
             : s,
         ),
       );
     },
-    [],
+    [resolveId],
   );
 
   const sendDoctorAiMessage = useCallback(
@@ -840,6 +941,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     patientChats,
     doctorChats,
     isLoading,
+    sessionError,
+    detailsLoading,
     getSession,
     getSessionReports,
     getSessionPrescriptions,

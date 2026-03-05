@@ -15,7 +15,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useSession } from '@/context/SessionContext';
 import { useReminders } from '@/context/RemindersContext';
 import { DiagnosisSession, SESSION_STATUS_CONFIG } from '@/types/session';
-import { NewSessionModal } from './session/components/NewSessionModal';
 
 // ── Palette (calm medical — no gradients, no neons) ─────────
 const C = {
@@ -65,7 +64,7 @@ function StatCard({ label, value, iconName, iconBg, iconColor }: StatCardProps) 
       <View style={[styles.statIcon, { backgroundColor: iconBg }]}>
         <Ionicons name={iconName} size={18} color={iconColor} />
       </View>
-      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statValue}>{Number.isFinite(value) ? value : 0}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
@@ -103,11 +102,10 @@ function SessionRow({ session, onPress }: SessionRowProps) {
 
 export default function PatientHomeScreen() {
   const { state } = useAuth();
-  const { sessions, createSession } = useSession();
+  const { sessions, refreshSessions, sessionError } = useSession();
   const { activeCount: reminderCount } = useReminders();
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
-  const [showNewSession, setShowNewSession] = useState(false);
 
   const patientId = state.user?.id ?? '';
 
@@ -120,15 +118,13 @@ export default function PatientHomeScreen() {
     .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
     .slice(0, 3);
 
-  const handleCreateSession = async (complaint: string, type: 'ROUTINE' | 'URGENT') => {
-    const s = await createSession(complaint, type, patientId);
-    router.push(`/(patient)/session/${s.id}` as any);
-  };
-
-  const onRefresh = () => {
-    // TODO: re-fetch sessions from API
+  const onRefresh = async () => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 800);
+    try {
+      await refreshSessions();
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const patientName = state.user?.name || 'Patient';
@@ -176,12 +172,25 @@ export default function PatientHomeScreen() {
           </View>
           <View style={styles.mrnChip}>
             <Ionicons name="id-card-outline" size={13} color="rgba(255,255,255,0.8)" />
-            <Text style={styles.mrnText}>MV-2025-0042</Text>
+            <Text style={styles.mrnText}>{state.user?.hospital_mrn || state.user?.patient_id || ''}</Text>
           </View>
         </View>
 
         {/* ── Body ──────────────────────────────────────────── */}
         <View style={styles.body}>
+
+          {/* Error banner */}
+          {sessionError && (
+            <TouchableOpacity
+              style={styles.errorBanner}
+              onPress={refreshSessions}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="alert-circle" size={16} color="#B91C1C" />
+              <Text style={styles.errorBannerText}>{sessionError}</Text>
+              <Text style={styles.errorBannerRetry}>Tap to retry</Text>
+            </TouchableOpacity>
+          )}
 
           {/* Stats row */}
           <View style={styles.statsRow}>
@@ -272,17 +281,6 @@ export default function PatientHomeScreen() {
 
               <TouchableOpacity
                 style={styles.actionCard}
-                onPress={() => setShowNewSession(true)}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.actionIcon, { backgroundColor: C.infoSoft }]}>
-                  <Ionicons name="add-circle-outline" size={22} color={C.info} />
-                </View>
-                <Text style={styles.actionLabel}>New Session</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.actionCard}
                 onPress={() => router.push('/(patient)/reports' as any)}
                 activeOpacity={0.8}
               >
@@ -318,7 +316,7 @@ export default function PatientHomeScreen() {
                 <Ionicons name="folder-open-outline" size={40} color={C.border} />
                 <Text style={styles.emptyText}>No sessions yet</Text>
                 <Text style={styles.emptyHint}>
-                  Tap "New Session" to begin your first diagnosis session.
+                  Your doctor will create sessions during appointments.
                 </Text>
               </View>
             ) : (
@@ -335,12 +333,6 @@ export default function PatientHomeScreen() {
         </View>
       </ScrollView>
 
-      {/* New Session modal */}
-      <NewSessionModal
-        visible={showNewSession}
-        onClose={() => setShowNewSession(false)}
-        onCreate={handleCreateSession}
-      />
     </SafeAreaView>
   );
 }
@@ -559,5 +551,25 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: 6,
     paddingHorizontal: 24,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#B91C1C',
+    fontWeight: '500',
+  },
+  errorBannerRetry: {
+    fontSize: 12,
+    color: '#B91C1C',
+    fontWeight: '700',
   },
 });

@@ -174,6 +174,7 @@ export const doctorApi = {
             lastVisit: apt.scheduled_datetime ?? apt.createdAt ?? '',
             latestSessionId:
               apt.encounter_id?._id ?? apt.encounter_id ?? '',
+            latestAppointmentId: apt._id ?? '',
           });
         } else {
           // Update lastVisit if this appointment is more recent
@@ -184,6 +185,7 @@ export const doctorApi = {
             existing.lastVisit = apt.scheduled_datetime ?? apt.createdAt ?? '';
             existing.latestSessionId =
               apt.encounter_id?._id ?? apt.encounter_id ?? '';
+            existing.latestAppointmentId = apt._id ?? '';
           }
         }
       }

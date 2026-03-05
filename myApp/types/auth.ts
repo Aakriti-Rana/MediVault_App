@@ -13,6 +13,8 @@ export interface User {
   _id: string;
   /** For patients */
   patient_id?: number;
+  /** For patients – hospital MRN */
+  hospital_mrn?: string;
   /** For staff */
   staff_id?: number;
   /** patient: first_name + last_name, staff: name  */
@@ -33,8 +35,9 @@ export interface AuthState {
 
 // ─── Login ───
 export interface LoginRequest {
-  identifier: string; // email OR phone
+  email: string;   // always email — backend requires email for both patient and staff
   mpin: string;
+  role?: string;   // 'patient' for patients; omit for staff (backend infers from Staff collection)
 }
 
 export interface LoginResponse {
@@ -46,7 +49,7 @@ export interface LoginResponse {
 
 export interface AuthContextType {
   state: AuthState;
-  login: (identifier: string, mpin: string) => Promise<void>;
+  login: (identifier: string, mpin: string, role?: string) => Promise<void>;
   logout: () => Promise<void>;
   restoreToken: () => Promise<void>;
 }

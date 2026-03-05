@@ -17,7 +17,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
-  const [staffId, setStaffId] = useState('');
   const [mpin, setMpin] = useState('');
   const [selectedRole, setSelectedRole] = useState<'patient' | 'staff'>('patient');
   const [isLoading, setIsLoading] = useState(false);
@@ -31,29 +30,16 @@ export default function LoginScreen() {
     // Clear previous error
     setError('');
 
-    if (selectedRole === 'patient') {
-      // Email validation for patients
-      if (!email.trim()) {
-        setError('Please enter your email');
-        return false;
-      }
+    // Email validation for both patients and staff
+    if (!email.trim()) {
+      setError('Please enter your email');
+      return false;
+    }
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email.trim())) {
-        setError('Please enter a valid email address');
-        return false;
-      }
-    } else {
-      // Staff ID validation
-      if (!staffId.trim()) {
-        setError('Please enter your Staff ID');
-        return false;
-      }
-
-      if (!/^\d+$/.test(staffId.trim())) {
-        setError('Staff ID must contain only numbers');
-        return false;
-      }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      setError('Please enter a valid email address');
+      return false;
     }
 
     // MPIN validation
@@ -85,11 +71,12 @@ export default function LoginScreen() {
     setIsLoading(true);
 
     try {
-      const identifier = selectedRole === 'patient'
-        ? email.trim().toLowerCase()
-        : staffId.trim();
+      const identifier = email.trim().toLowerCase();
+      // Pass role='patient' for patients so backend searches Patient collection;
+      // staff login omits role so backend searches Staff collection by email.
+      const role = selectedRole === 'patient' ? 'patient' : undefined;
 
-      await login(identifier, mpin.trim());
+      await login(identifier, mpin.trim(), role);
       // Navigation handled by _layout.tsx based on auth state
     } catch (err: any) {
       const errorMessage = err.message || 'Login failed. Please check your credentials and try again.';
@@ -121,11 +108,6 @@ export default function LoginScreen() {
 
   const handleEmailChange = (text: string) => {
     setEmail(text);
-    if (error) setError('');
-  };
-
-  const handleStaffIdChange = (text: string) => {
-    setStaffId(text);
     if (error) setError('');
   };
 
@@ -206,46 +188,26 @@ export default function LoginScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Email / Staff ID Input - Conditional */}
-          {selectedRole === 'patient' ? (
-            <View style={styles.inputContainer}>
-              <Text style={styles.label}>Email Address</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="priya@example.com"
-                placeholderTextColor="#9CA3AF"
-                value={email}
-                onChangeText={handleEmailChange}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                editable={!isLoading}
-                returnKeyType="next"
-                accessibilityLabel="Email address input"
-                accessibilityHint="Enter your registered email address"
-              />
-            </View>
-          ) : (
-            <View style={styles.inputContainer}>
-              <Text style={styles.label}>Staff ID</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter Staff ID (e.g. 201)"
-                placeholderTextColor="#9CA3AF"
-                value={staffId}
-                onChangeText={handleStaffIdChange}
-                keyboardType="number-pad"
-                autoCapitalize="none"
-                autoCorrect={false}
-                editable={!isLoading}
-                returnKeyType="next"
-                accessibilityLabel="Staff ID input"
-                accessibilityHint="Enter your assigned staff identification number"
-              />
-            </View>
-          )}
+          {/* Email Input - used for both patient and staff */}
+          <View style={styles.inputContainer}>
+            <Text style={styles.label}>Email Address</Text>
+            <TextInput
+              style={styles.input}
+              placeholder={selectedRole === 'patient' ? 'priya@example.com' : 'staff@hospital.com'}
+              placeholderTextColor="#9CA3AF"
+              value={email}
+              onChangeText={handleEmailChange}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              editable={!isLoading}
+              returnKeyType="next"
+              accessibilityLabel="Email address input"
+              accessibilityHint="Enter your registered email address"
+            />
+          </View>
 
           {/* MPIN Input */}
           <View style={styles.inputContainer}>

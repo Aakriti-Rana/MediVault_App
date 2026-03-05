@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useSchedule } from '@/hooks/useSchedule';
 import { DayScheduleSummary, ScheduleAppointment } from '@/types/doctor';
+import { ErrorScreen } from '@/components/ui/StateScreens';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -27,6 +28,7 @@ export default function ScheduleScreen() {
     setSelectedDate,
     appointments,
     appointmentsLoading,
+    appointmentsError,
     refetch,
   } = useSchedule();
 
@@ -118,7 +120,7 @@ export default function ScheduleScreen() {
     return (
       <TouchableOpacity
         style={styles.appointmentCard}
-        onPress={() => router.push(`/(doctor)/patient/${item.patientId}` as any)}
+        onPress={() => router.push(`/(doctor)/patient/${item.id}` as any)}
         activeOpacity={0.7}
       >
         {/* Time */}
@@ -187,6 +189,11 @@ export default function ScheduleScreen() {
             <ActivityIndicator size="large" color="#1B4F8A" />
             <Text style={styles.loadingText}>Loading appointments...</Text>
           </View>
+        ) : appointmentsError && appointments.length === 0 ? (
+          <ErrorScreen
+            message={appointmentsError}
+            onRetry={refetch}
+          />
         ) : appointments.length === 0 ? (
           <ScrollView
             style={styles.scrollView}

@@ -151,3 +151,5 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
 });
+
+export default DailyProgressCard;

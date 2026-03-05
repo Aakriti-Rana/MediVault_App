@@ -25,16 +25,29 @@ function extractError(error: any, fallback: string): never {
   throw new Error(msg);
 }
 
+/** Normalize camelCase token fields from backend → snake_case expected by frontend */
+function normalizeTokenResponse(raw: any): { access_token: string; refresh_token?: string; expires_in?: number; user?: any } {
+  return {
+    access_token: raw.access_token ?? raw.accessToken,
+    refresh_token: raw.refresh_token ?? raw.refreshToken,
+    expires_in: raw.expires_in ?? raw.expiresIn,
+    user: raw.user,
+  };
+}
+
 export const authApi = {
   // ──────────────────────────────────────────────
   // LOGIN  — POST /auth/login
-  // Body: { identifier (email | phone), mpin }
+  // Body: { email, mpin, role? }
   // Returns: { access_token, refresh_token, expires_in, user }
   // ──────────────────────────────────────────────
-  login: async (identifier: string, mpin: string): Promise<LoginResponse> => {
+  login: async (identifier: string, mpin: string, role?: string): Promise<LoginResponse> => {
     try {
-      const res = await apiClient.post('/auth/login', { identifier, mpin });
-      return unwrap<LoginResponse>(res);
+      const body: Record<string, string> = { email: identifier, mpin };
+      if (role) body.role = role;
+      const res = await apiClient.post('/auth/login', body);
+      const raw = unwrap<any>(res);
+      return normalizeTokenResponse(raw) as LoginResponse;
     } catch (error: any) {
       extractError(error, 'Login failed. Please check your credentials.');
     }
@@ -45,10 +58,17 @@ export const authApi = {
   // Body: { first_name, last_name, email?, phone?, dob, gender, blood_group?, city?, state?, pincode? }
   // Returns: { patient_id, email }
   // Backend automatically sends OTP to the provided email/phone.
+  // Note: backend validator requires gender capitalized: 'Male'|'Female'|'Other'
   // ──────────────────────────────────────────────
   register: async (data: RegisterRequest): Promise<RegisterResponse> => {
     try {
-      const res = await apiClient.post('/auth/register', data);
+      const payload = {
+        ...data,
+        gender: data.gender
+          ? ((data.gender.charAt(0).toUpperCase() + data.gender.slice(1)) as any)
+          : undefined,
+      };
+      const res = await apiClient.post('/auth/register', payload);
       return unwrap<RegisterResponse>(res);
     } catch (error: any) {
       extractError(error, 'Registration failed. Please try again.');
@@ -65,13 +85,11 @@ export const authApi = {
     otp: string,
   ): Promise<VerifyOTPResponse> => {
     try {
-      // Determine if the identifier is an email or phone
-      const isEmail = identifier.includes('@');
-      const payload = isEmail
-        ? { email: identifier, otp }
-        : { phone: identifier, otp };
-      const res = await apiClient.post('/auth/verify-otp', payload);
-      return unwrap<VerifyOTPResponse>(res);
+      // Backend validator requires email field; always send email
+      const res = await apiClient.post('/auth/verify-otp', { email: identifier, otp });
+      const raw = unwrap<any>(res);
+      // Normalize: backend returns { otpToken } → frontend expects { otp_token }
+      return { otp_token: raw.otp_token ?? raw.otpToken };
     } catch (error: any) {
       extractError(error, 'Invalid OTP. Please try again.');
     }
@@ -94,7 +112,8 @@ export const authApi = {
         { mpin, confirm_mpin: confirmMpin },
         { headers: { Authorization: `Bearer ${otpToken}` } },
       );
-      return unwrap<SetMpinResponse>(res);
+      const raw = unwrap<any>(res);
+      return normalizeTokenResponse(raw) as SetMpinResponse;
     } catch (error: any) {
       extractError(error, 'Failed to set MPIN. Please try again.');
     }
@@ -153,14 +172,15 @@ export const authApi = {
 
   // ──────────────────────────────────────────────
   // REFRESH — POST /auth/refresh
-  // Body: { refresh_token }
+  // Body: { refreshToken }  ← backend validator uses camelCase
   // Returns: { access_token, expires_in }
   // (Not typically called directly — interceptor handles this)
   // ──────────────────────────────────────────────
   refresh: async (refreshToken: string): Promise<{ access_token: string; expires_in: number }> => {
     try {
-      const res = await apiClient.post('/auth/refresh', { refresh_token: refreshToken });
-      return unwrap(res);
+      const res = await apiClient.post('/auth/refresh', { refreshToken });
+      const raw = unwrap<any>(res);
+      return { access_token: raw.access_token ?? raw.accessToken, expires_in: raw.expires_in ?? raw.expiresIn };
     } catch (error: any) {
       extractError(error, 'Session expired. Please login again.');
     }

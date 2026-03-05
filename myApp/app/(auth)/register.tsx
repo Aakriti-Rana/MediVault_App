@@ -242,8 +242,18 @@ export default function RegisterScreen() {
 
     setIsLoading(true);
     try {
-      // Re-send OTP via forgot-mpin flow (register would 409 duplicate)
-      await authApi.forgotMpin(formData.email.trim().toLowerCase());
+      // During registration the patient record doesn't exist yet —
+      // re-calling register will regenerate and resend the OTP (overwrites Redis key)
+      const [dd, mm, yyyy] = formData.dateOfBirth.split('/');
+      const isoDob = `${yyyy}-${mm}-${dd}`;
+      await authApi.register({
+        first_name: formData.firstName.trim(),
+        last_name: formData.lastName.trim(),
+        email: formData.email.trim().toLowerCase(),
+        dob: isoDob,
+        gender: formData.gender,
+        phone: formData.phone.trim(),
+      });
       setResendTimer(45);
       Alert.alert('OTP Sent', 'A new verification code has been sent to your email');
     } catch (err: any) {

@@ -60,3 +60,5 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
 });
+
+export default MealSection;

@@ -6,7 +6,7 @@ const API_BASE_URL = Constants.expoConfig?.extra?.apiUrl || process.env.EXPO_PUB
 
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000,
+  timeout: 60000, // 60 s – allows for slow/cold-start servers
   headers: {
     'Content-Type': 'application/json',
   },

@@ -81,7 +81,10 @@ export default function PatientsScreen() {
       <TouchableOpacity
         key={patient.id}
         style={styles.patientCard}
-        onPress={() => router.push(`/(doctor)/patient/${patient.id}` as any)}
+        onPress={() => {
+          const navId = patient.latestSessionId || patient.latestAppointmentId;
+          if (navId) router.push(`/(doctor)/patient/${navId}` as any);
+        }}
         activeOpacity={0.7}
       >
         {/* Avatar */}

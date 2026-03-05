@@ -43,6 +43,6 @@ export interface UpdateProfilePayload {
 
 export interface BMIInfo {
   value: number;
-  category: 'Underweight' | 'Normal' | 'Overweight' | 'Obese';
+  category: 'Underweight' | 'Normal' | 'Overweight' | 'Obese' | 'N/A';
   color: string;
 }

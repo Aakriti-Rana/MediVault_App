@@ -15,7 +15,7 @@ export default function PatientLayout() {
         <Tabs
             screenOptions={{
                 headerShown: false,
-                tabBarActiveTintColor: '#1B4F8A',
+                tabBarActiveTintColor: '#2563EB',
                 tabBarInactiveTintColor: '#94A3B8',
                 tabBarStyle: {
                     backgroundColor: '#FFFFFF',
@@ -25,11 +25,7 @@ export default function PatientLayout() {
                     paddingBottom: Platform.OS === 'ios' ? 32 : 12,
                     paddingTop: 1,
                     elevation: 50,
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: -2 },
-                    shadowOpacity: 0.1,
-                    shadowRadius: 8,
-
+                    boxShadow: '0px -2px 8px rgba(0,0,0,0.10)',
                 },
                 tabBarLabelStyle: {
                     fontSize: 12,
@@ -74,6 +70,12 @@ export default function PatientLayout() {
                 }}
             />
             <Tabs.Screen
+                name="reports"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
                 name="session"
                 options={{
                     href: null,
@@ -99,6 +101,12 @@ export default function PatientLayout() {
             />
             <Tabs.Screen
                 name="session/components/ReportsTab"
+                options={{
+                    href: null,
+                }}
+            />
+            <Tabs.Screen
+                name="session/components/NewSessionModal"
                 options={{
                     href: null,
                 }}
@@ -154,18 +162,6 @@ export default function PatientLayout() {
             />
             <Tabs.Screen
                 name="diet/components/AddMealModal"
-                options={{
-                    href: null,
-                }}
-            />
-            <Tabs.Screen
-                name="reports"
-                options={{
-                    href: null,
-                }}
-            />
-            <Tabs.Screen
-                name="session/components/NewSessionModal"
                 options={{
                     href: null,
                 }}
