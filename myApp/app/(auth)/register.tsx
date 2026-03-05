@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Modal,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -52,6 +53,10 @@ export default function RegisterScreen() {
   const [resendTimer, setResendTimer] = useState(0);
   const [showMpin, setShowMpin] = useState(false);
   const [showConfirmMpin, setShowConfirmMpin] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showYearPicker, setShowYearPicker] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(new Date().getMonth());
+  const [calendarYear, setCalendarYear] = useState(new Date().getFullYear() - 25);
 
   // OTP input refs
   const otpRefs = useRef<Array<TextInput | null>>([]);
@@ -300,6 +305,31 @@ export default function RegisterScreen() {
     if (error) setError('');
   };
 
+  // Calendar helpers
+  const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const calendarCurrentYear = new Date().getFullYear();
+  const years = Array.from({ length: calendarCurrentYear - 1919 }, (_, i) => calendarCurrentYear - i);
+  const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
+  const getFirstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay();
+
+  const handleDaySelect = (day: number) => {
+    const dd = String(day).padStart(2, '0');
+    const mm = String(calendarMonth + 1).padStart(2, '0');
+    setFormData(prev => ({ ...prev, dateOfBirth: `${dd}/${mm}/${calendarYear}` }));
+    setShowDatePicker(false);
+    if (error) setError('');
+  };
+
+  const prevCalendarMonth = () => {
+    if (calendarMonth === 0) { setCalendarMonth(11); setCalendarYear(y => y - 1); }
+    else setCalendarMonth(m => m - 1);
+  };
+
+  const nextCalendarMonth = () => {
+    if (calendarMonth === 11) { setCalendarMonth(0); setCalendarYear(y => y + 1); }
+    else setCalendarMonth(m => m + 1);
+  };
+
   const renderStepIndicator = () => (
     <View style={styles.stepIndicatorContainer}>
       <View style={styles.stepRow}>
@@ -387,20 +417,18 @@ export default function RegisterScreen() {
       {/* Date of Birth */}
       <View style={styles.inputContainer}>
         <Text style={styles.label}>Date of Birth</Text>
-        <View style={styles.dateInputContainer}>
-          <TextInput
-            style={styles.dateInput}
-            placeholder="dd / mm / yyyy"
-            placeholderTextColor="#9CA3AF"
-            value={formData.dateOfBirth}
-            onChangeText={handleDateChange}
-            keyboardType="numeric"
-            maxLength={10}
-            editable={!isLoading}
-            returnKeyType="next"
-          />
-          <Ionicons name="calendar-outline" size={20} color="#9CA3AF" style={styles.calendarIcon} />
-        </View>
+        <TouchableOpacity
+          style={styles.dateInputContainer}
+          onPress={() => !isLoading && setShowDatePicker(true)}
+          disabled={isLoading}
+          accessibilityRole="button"
+          accessibilityLabel="Select date of birth"
+        >
+          <Text style={[styles.dateInputText, !formData.dateOfBirth && styles.dateInputPlaceholder]}>
+            {formData.dateOfBirth || 'DD / MM / YYYY'}
+          </Text>
+          <Ionicons name="calendar-outline" size={20} color="#9CA3AF" />
+        </TouchableOpacity>
       </View>
 
       {/* Gender */}
@@ -653,9 +681,90 @@ export default function RegisterScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
     >
+      {/* Calendar Date Picker Modal */}
+      <Modal
+        visible={showDatePicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { setShowDatePicker(false); setShowYearPicker(false); }}
+      >
+        <TouchableOpacity
+          style={styles.calendarOverlay}
+          activeOpacity={1}
+          onPress={() => { setShowDatePicker(false); setShowYearPicker(false); }}
+        >
+          <TouchableOpacity style={styles.calendarContainer} activeOpacity={1} onPress={() => {}}>
+            {/* Calendar Header */}
+            <View style={styles.calendarHeader}>
+              <TouchableOpacity onPress={prevCalendarMonth} style={styles.calendarNavBtn}>
+                <Ionicons name="chevron-back" size={20} color="#1B4F8A" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.calendarMonthYearBtn}
+                onPress={() => setShowYearPicker(!showYearPicker)}
+              >
+                <Text style={styles.calendarHeaderText}>{MONTHS[calendarMonth]} {calendarYear}</Text>
+                <Ionicons
+                  name={showYearPicker ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color="#1B4F8A"
+                />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={nextCalendarMonth} style={styles.calendarNavBtn}>
+                <Ionicons name="chevron-forward" size={20} color="#1B4F8A" />
+              </TouchableOpacity>
+            </View>
+            {showYearPicker ? (
+              <ScrollView style={styles.yearPickerList} showsVerticalScrollIndicator={false} nestedScrollEnabled>
+                {years.map((y) => (
+                  <TouchableOpacity
+                    key={y}
+                    style={[styles.yearPickerItem, y === calendarYear && styles.yearPickerItemActive]}
+                    onPress={() => { setCalendarYear(y); setShowYearPicker(false); }}
+                  >
+                    <Text style={[styles.yearPickerText, y === calendarYear && styles.yearPickerTextActive]}>
+                      {y}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            ) : (
+              <>
+                <View style={styles.calendarWeekRow}>
+                  {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                    <Text key={d} style={styles.calendarWeekDay}>{d}</Text>
+                  ))}
+                </View>
+                <View style={styles.calendarDaysGrid}>
+                  {Array.from({ length: getFirstDayOfMonth(calendarYear, calendarMonth) }).map((_, i) => (
+                    <View key={`blank-${i}`} style={styles.calendarDay} />
+                  ))}
+                  {Array.from({ length: getDaysInMonth(calendarYear, calendarMonth) }, (_, i) => i + 1).map((day) => {
+                    const dd = String(day).padStart(2, '0');
+                    const mm = String(calendarMonth + 1).padStart(2, '0');
+                    const isSelected = formData.dateOfBirth === `${dd}/${mm}/${calendarYear}`;
+                    return (
+                      <TouchableOpacity
+                        key={day}
+                        style={[styles.calendarDay, isSelected && styles.calendarDaySelected]}
+                        onPress={() => handleDaySelect(day)}
+                      >
+                        <Text style={[styles.calendarDayText, isSelected && styles.calendarDayTextSelected]}>
+                          {day}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -817,13 +926,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  dateInput: {
+  dateInputText: {
     flex: 1,
     fontSize: 15,
     color: '#1F2937',
   },
-  calendarIcon: {
-    marginLeft: 8,
+  dateInputPlaceholder: {
+    color: '#9CA3AF',
   },
   genderContainer: {
     flexDirection: 'row',
@@ -857,7 +966,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E5E7EB',
     borderRadius: 12,
-    overflow: 'hidden',
   },
   countryCode: {
     backgroundColor: '#F3F4F6',
@@ -865,6 +973,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     justifyContent: 'center',
     alignItems: 'center',
+    borderTopLeftRadius: 12,
+    borderBottomLeftRadius: 12,
   },
   countryCodeText: {
     fontSize: 15,
@@ -1002,5 +1112,101 @@ const styles = StyleSheet.create({
     color: '#1B4F8A',
     fontSize: 14,
     fontWeight: '600',
+  },
+  // Calendar styles
+  calendarOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  calendarContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    width: '100%',
+    maxWidth: 360,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  calendarNavBtn: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+  },
+  calendarMonthYearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  calendarHeaderText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  yearPickerList: {
+    maxHeight: 240,
+  },
+  yearPickerItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    marginVertical: 2,
+    alignItems: 'center',
+  },
+  yearPickerItemActive: {
+    backgroundColor: '#1B4F8A',
+  },
+  yearPickerText: {
+    fontSize: 15,
+    color: '#374151',
+    fontWeight: '500',
+  },
+  yearPickerTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  calendarWeekRow: {
+    flexDirection: 'row',
+    marginBottom: 8,
+  },
+  calendarWeekDay: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#9CA3AF',
+  },
+  calendarDaysGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  calendarDay: {
+    width: '14.28%',
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  calendarDaySelected: {
+    backgroundColor: '#1B4F8A',
+  },
+  calendarDayText: {
+    fontSize: 14,
+    color: '#374151',
+  },
+  calendarDayTextSelected: {
+    color: '#FFFFFF',
+    fontWeight: '700',
   },
 });

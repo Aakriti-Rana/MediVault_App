@@ -120,10 +120,11 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
     >
       <ScrollView 
+        style={{ flex: 1, backgroundColor: '#1B4F8A' }}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -193,7 +194,7 @@ export default function LoginScreen() {
             <Text style={styles.label}>Email Address</Text>
             <TextInput
               style={styles.input}
-              placeholder={selectedRole === 'patient' ? 'priya@example.com' : 'staff@hospital.com'}
+              placeholder={selectedRole === 'patient' ? 'Enter your email address ': 'Enter your email address'}
               placeholderTextColor="#9CA3AF"
               value={email}
               onChangeText={handleEmailChange}
@@ -328,6 +329,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: 16,
+    backgroundColor: '#1B4F8A',
   },
   card: {
     backgroundColor: '#FFFFFF',
