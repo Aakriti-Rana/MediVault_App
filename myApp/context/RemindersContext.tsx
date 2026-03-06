@@ -75,73 +75,77 @@ export function RemindersProvider({ children }: { children: ReactNode }) {
   const firedRef = useRef<Set<string>>(new Set());
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Keep a ref to current reminders so the interval callback always
+  // has fresh data without needing to re-create the interval on every change.
+  const remindersRef = useRef<Reminder[]>([]);
+  useEffect(() => {
+    remindersRef.current = reminders;
+  }, [reminders]);
+
   // ── Notification scheduler (polls every 30 s) ──────────────
   useEffect(() => {
-    if (intervalRef.current) clearInterval(intervalRef.current);
-
     const check = () => {
       const now = new Date();
       const todayKey = now.toISOString().split('T')[0];
       const nowMin = now.getHours() * 60 + now.getMinutes();
+      const newNotifs: ReminderNotification[] = [];
 
-      setReminders((current) => {
-        current.filter((r) => r.enabled).forEach((rem) => {
-          rem.times.forEach((timeStr) => {
-            const [hh, mm] = timeStr.split(':').map(Number);
-            const medMin = hh * 60 + mm;
+      remindersRef.current.filter((r) => r.enabled).forEach((rem) => {
+        rem.times.forEach((timeStr) => {
+          const [hh, mm] = timeStr.split(':').map(Number);
+          const medMin = hh * 60 + mm;
 
-            // Pre-reminder
-            if (rem.leadTime > 0) {
-              const preMin = medMin - rem.leadTime;
-              const preKey = `${rem.id}_${timeStr}_pre_${todayKey}`;
-              if (nowMin >= preMin && nowMin < preMin + 2 && !firedRef.current.has(preKey)) {
-                firedRef.current.add(preKey);
-                setNotifications((prev) => [
-                  {
-                    id: genId('notif'),
-                    reminderId: rem.id,
-                    medicineName: rem.medicineName,
-                    dosage: rem.dosage,
-                    type: 'upcoming',
-                    scheduledTime: timeStr,
-                    triggeredAt: new Date(),
-                    dismissed: false,
-                  },
-                  ...prev,
-                ]);
-              }
+          // Pre-reminder
+          if (rem.leadTime > 0) {
+            const preMin = medMin - rem.leadTime;
+            const preKey = `${rem.id}_${timeStr}_pre_${todayKey}`;
+            if (nowMin >= preMin && nowMin < preMin + 2 && !firedRef.current.has(preKey)) {
+              firedRef.current.add(preKey);
+              newNotifs.push({
+                id: genId('notif'),
+                reminderId: rem.id,
+                medicineName: rem.medicineName,
+                dosage: rem.dosage,
+                type: 'upcoming',
+                scheduledTime: timeStr,
+                triggeredAt: new Date(),
+                dismissed: false,
+              });
             }
+          }
 
-            // Medicine time
-            const medKey = `${rem.id}_${timeStr}_med_${todayKey}`;
-            if (nowMin >= medMin && nowMin < medMin + 2 && !firedRef.current.has(medKey)) {
-              firedRef.current.add(medKey);
-              setNotifications((prev) => [
-                {
-                  id: genId('notif'),
-                  reminderId: rem.id,
-                  medicineName: rem.medicineName,
-                  dosage: rem.dosage,
-                  type: 'medicine_time',
-                  scheduledTime: timeStr,
-                  triggeredAt: new Date(),
-                  dismissed: false,
-                },
-                ...prev,
-              ]);
-            }
-          });
+          // Medicine time
+          const medKey = `${rem.id}_${timeStr}_med_${todayKey}`;
+          if (nowMin >= medMin && nowMin < medMin + 2 && !firedRef.current.has(medKey)) {
+            firedRef.current.add(medKey);
+            newNotifs.push({
+              id: genId('notif'),
+              reminderId: rem.id,
+              medicineName: rem.medicineName,
+              dosage: rem.dosage,
+              type: 'medicine_time',
+              scheduledTime: timeStr,
+              triggeredAt: new Date(),
+              dismissed: false,
+            });
+          }
         });
-        return current; // no change to reminders state
       });
+
+      if (newNotifs.length > 0) {
+        setNotifications((prev) => [...newNotifs, ...prev]);
+      }
     };
 
-    check(); // run immediately
+    check(); // run immediately on mount
     intervalRef.current = setInterval(check, 30_000);
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
     };
-  }, [reminders]); // re-bind when reminders change
+  }, []); // run once — uses remindersRef for fresh data
 
   // ── Reminder CRUD ─────────────────────────────────────────
 

@@ -120,7 +120,7 @@ export default function PatientHomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
 
-  const patientId = state.user?.id ?? '';
+  const patientId = state.user?._id ?? '';
 
   // TODO: filter by auth user.id when real patient IDs arrive from backend
   const mySessions = sessions;

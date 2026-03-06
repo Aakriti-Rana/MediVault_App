@@ -62,7 +62,7 @@ function RootLayoutNav() {
         router.replace('/(patient)/home');
       } else if (state.user?.role === 'doctor') {
         router.replace('/(doctor)/dashboard');
-      } else if (state.user?.role === 'admin') {
+      } else if (state.user?.role === 'hospital_admin') {
         router.replace('/(tabs)');
       } else {
         // Fallback to tabs

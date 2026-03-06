@@ -1,0 +1,13 @@
+{
+  "name": "medivault-seed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Seed script – inserts dummy accounts into MongoDB Atlas",
+  "scripts": {
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "mongodb": "^6.8.0"
+  }
+}

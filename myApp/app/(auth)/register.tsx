@@ -180,7 +180,9 @@ export default function RegisterScreen() {
       setResendTimer(45);
       Alert.alert('OTP Sent', 'Check your email for the verification code');
     } catch (err: any) {
-      const msg = err.status === 409 || err.message?.includes('409')
+      // err.status is undefined for Axios errors — use err.response?.status or message check
+      const is409 = err.response?.status === 409 || err.message?.includes('409') || err.message?.toLowerCase().includes('already registered');
+      const msg = is409
         ? 'This email is already registered. Please login instead.'
         : err.message || 'Registration failed. Please try with a new email.';
       setError(msg);

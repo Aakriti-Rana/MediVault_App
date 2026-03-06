@@ -8,7 +8,7 @@ interface LabTabProps {
   loading: boolean;
 }
 
-const STATUS_CONFIG = {
+const STATUS_CONFIG: Record<import('@/types/session').LabStatus, { borderColor: string; backgroundColor: string; textColor: string; label: string }> = {
   COMPLETED: {
     borderColor: '#15803D',
     backgroundColor: '#DCFCE7',
@@ -27,9 +27,15 @@ const STATUS_CONFIG = {
     textColor: '#1B4F8A',
     label: 'ORDERED',
   },
+  PROCESSING: {
+    borderColor: '#7C3AED',
+    backgroundColor: '#F3E8FF',
+    textColor: '#7C3AED',
+    label: 'PROCESSING',
+  },
 };
 
-const RESULT_CONFIG = {
+const RESULT_CONFIG: Record<import('@/types/session').LabResult['interpretation'], { backgroundColor: string; textColor: string }> = {
   NORMAL: {
     backgroundColor: '#DCFCE7',
     textColor: '#15803D',
@@ -37,6 +43,10 @@ const RESULT_CONFIG = {
   ABNORMAL: {
     backgroundColor: '#FEF2F2',
     textColor: '#B91C1C',
+  },
+  CRITICAL: {
+    backgroundColor: '#FEF2F2',
+    textColor: '#7F1D1D',
   },
 };
 

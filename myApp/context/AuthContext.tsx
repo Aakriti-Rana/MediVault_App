@@ -153,7 +153,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Store tokens
       setAccessToken(response.access_token);
-      await setRefreshToken(response.refresh_token);
+      if (response.refresh_token) {
+        await setRefreshToken(response.refresh_token);
+      }
 
       // Build user object
       let user: User = response.user;

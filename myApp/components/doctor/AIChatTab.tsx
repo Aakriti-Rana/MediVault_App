@@ -75,9 +75,9 @@ export default function AIChatTab({ session, patientId }: AIChatTabProps) {
       <View style={[styles.messageContainer, styles.aiMessageContainer]}>
         <View style={[styles.messageBubble, styles.aiBubble]}>
           <View style={styles.typingIndicator}>
-            <View style={[styles.typingDot, { animationDelay: '0ms' }]} />
-            <View style={[styles.typingDot, { animationDelay: '150ms' }]} />
-            <View style={[styles.typingDot, { animationDelay: '300ms' }]} />
+            <View style={styles.typingDot} />
+            <View style={styles.typingDot} />
+            <View style={styles.typingDot} />
           </View>
         </View>
       </View>

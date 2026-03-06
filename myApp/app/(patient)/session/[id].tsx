@@ -168,9 +168,11 @@ function AIChatTab({
   const appendMsg = (role: AIChatMessage['role'], content: string) => {
     const msg: AIChatMessage = {
       id: `${role}-${Date.now()}`,
+      sessionId,
       role,
       content,
       timestamp: new Date().toISOString(),
+      mode: 'patient',
     };
     setMessages((prev) => [...prev, msg]);
     return msg;

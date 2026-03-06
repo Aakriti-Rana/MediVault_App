@@ -6,7 +6,6 @@ import {
   UpdateMealStatusRequest,
   Meal,
 } from '@/types/diet';
-import { getToken } from './tokenStorage';
 
 // Demo data for diet planner
 const DUMMY_DIET_DATA: Record<string, DietDayData> = {
@@ -102,25 +101,6 @@ export const dietApi = {
    */
   getDayData: async (date: string): Promise<DietDayData> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-
-      if (isDemoMode) {
-        // Return dummy data for demo mode
-        return (
-          DUMMY_DIET_DATA[date] || {
-            date,
-            dayOfWeek: new Date(date).toLocaleDateString('en-US', { weekday: 'short' }),
-            progress: {
-              currentCalories: 0,
-              targetCalories: 2000,
-              macros: { protein: 0, carbs: 0, fat: 0 },
-            },
-            meals: [],
-          }
-        );
-      }
-
       // Backend does not have diet-tracking routes yet — return empty data
       // to avoid noisy 404 console errors on every load.
       const emptyDay: DietDayData = {
@@ -160,9 +140,6 @@ export const dietApi = {
    */
   addMeal: async (mealData: AddMealRequest): Promise<Meal> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-
       // Backend does not have diet-tracking routes yet — stub locally
       const newMeal: Meal = {
         id: `meal-${Date.now()}`,
@@ -194,9 +171,6 @@ export const dietApi = {
     completed: boolean
   ): Promise<void> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-
       // Backend does not have diet-tracking routes yet — no-op
       return;
     } catch (error: any) {
@@ -212,9 +186,6 @@ export const dietApi = {
    */
   deleteMeal: async (mealId: string): Promise<void> => {
     try {
-      const token = await getToken('userToken');
-      const isDemoMode = token?.startsWith('demo-jwt-token-');
-
       // Backend does not have diet-tracking routes yet — no-op
       return;
     } catch (error: any) {
